@@ -1,10 +1,10 @@
 import argparse
-import json
 import sys
 
 import pandas as pd
 
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, NUMERIC_LABEL_COLUMN_NAME, PREDICTION_COLUMN_NAME
+from agentomics.utils.rich_display import print_metrics_table
 from agentomics.utils.ml_tasks import get_task, get_task_names
 
 
@@ -54,7 +54,7 @@ def main():
             numeric_label_col=args.numeric_label_col,
             task_type=args.task_type,
         )
-        print(json.dumps(metrics, indent=2))
+        print_metrics_table(metrics, title="Evaluation Metrics")
     except Exception as e:
         sys.exit(f"Error: {e}")
 
