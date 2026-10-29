@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
+from rich import box
 from rich.console import Console
 from rich.panel import Panel
-from rich.text import Text
+from rich.table import Table
 
 from agentomics.datasets.data_contract import SUPPLEMENTARY_DIR_NAME
 from agentomics.runtime.system_resources import get_resources_summary
@@ -209,28 +210,45 @@ class Config:
         return self.logs_dir / "traces" / f"{self.ITERATION_DIR_PREFIX}{iteration}"
 
     def print_summary(self) -> None:
-        lines = [
-            f"MAIN MODEL: {self.model_name}",
-            f"ITERATION PLAN MODEL: {self.iteration_plan_model_name}",
-            f"TRACE ANALYSIS MODEL: {self.trace_analysis_model_name}",
-            f"DATASET: {self.dataset}",
-            f"TASK TYPE: {self.task_type}",
-            f"VAL METRIC: {self.val_metric}",
-            f"AGENT ID: {self.agent_id}",
-            f"ITERATIONS: {self.iterations}",
-            f"EXPLORATION ITERATIONS: {self.exploration_iterations}",
-            f"SPLIT ALLOWED ITERATIONS: {self.split_allowed_iterations}",
-            f"PAPER FETCH: {'ENABLED' if 'paper_fetch' in self.tool_ids else 'DISABLED'}",
-            "TIMEOUT IN HOURS: "
-            + (str((self.time_deadline - time.time()) / 3600) if self.time_deadline is not None else "No timeout"),
-            "SPLIT TIMEOUT IN HOURS: "
-            + (str((self.split_time_deadline - time.time()) / 3600) if self.split_time_deadline is not None else "No timeout"),
-            f"USER PROMPT: {self.user_prompt}",
-            f"RESOURCES SUMMARY: {get_resources_summary()}",
+        rows = [
+            ("Main model", self.model_name),
+            ("Iteration plan model", self.iteration_plan_model_name),
+            ("Trace analysis model", self.trace_analysis_model_name),
+            ("Dataset", self.dataset),
+            ("Task type", self.task_type),
+            ("Validation metric", self.val_metric),
+            ("Agent ID", self.agent_id),
+            ("Iterations", self.iterations),
+            ("Exploration iterations", self.exploration_iterations),
+            ("Split allowed iterations", self.split_allowed_iterations),
+            ("Paper fetch", "ENABLED" if "paper_fetch" in self.tool_ids else "DISABLED"),
+            (
+                "Timeout in hours",
+                (self.time_deadline - time.time()) / 3600 if self.time_deadline is not None else "No timeout",
+            ),
+            (
+                "Split timeout in hours",
+                (self.split_time_deadline - time.time()) / 3600
+                if self.split_time_deadline is not None
+                else "No timeout",
+            ),
+            ("User prompt", self.user_prompt),
+            ("Resources", get_resources_summary()),
         ]
+        table = Table(
+            box=box.SIMPLE,
+            show_header=True,
+            header_style="bold white",
+            padding=(0, 1),
+            expand=True,
+        )
+        table.add_column("Setting", style="bold cyan", no_wrap=True)
+        table.add_column("Value", overflow="fold")
+        for label, value in rows:
+            table.add_row(label, str(value))
         Console().print(
             Panel(
-                Text("\n".join(lines)),
+                table,
                 title="AGENTOMICS CONFIGURATION",
                 border_style="cyan",
             )
