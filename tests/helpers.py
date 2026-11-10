@@ -20,6 +20,7 @@ from agentomics.tools.data_collection import download_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.providers.provider import Provider
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PR_TITLE_VALIDATOR = REPO_ROOT / "scripts" / "validate_pr_title.py"
@@ -65,7 +66,7 @@ def create_runtime_step(
         model,
         iteration_plan_model or Mock(),
         trace_analysis_model or Mock(),
-        provider or Mock(),
+        provider or Provider("test", base_url=""),
         [],
     )
 
