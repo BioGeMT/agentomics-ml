@@ -26,6 +26,7 @@ from agentomics.runtime.read_write_utils import load_config_from_run_dir
 from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.agent_id import create_agent_id
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 
 
 DEFAULT_DATASETS_DIRECTORY = Path("datasets")
@@ -249,6 +250,11 @@ def _run_inference_on_test_input(
     test_input: Path,
 ) -> int:
     print(f"Evaluating the best iteration on {test_input.name}: {test_input}")
+    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME, missing_ok=True)
+    prediction_filename = (
+        get_task(config.task_type).evaluation_filename(test_input.name)
+        if config is not None else f"eval_predictions_{test_input.name}.csv"
+    )
     return run_inference_in_docker(
         argparse.Namespace(
             image=image,
@@ -257,7 +263,7 @@ def _run_inference_on_test_input(
             output=(
                 workspace_directory
                 / Config.BEST_ITERATION_SNAPSHOT_DIRNAME
-                / f"eval_predictions_{test_input.name}.csv"
+                / prediction_filename
             ),
             label_col=None,
             iteration_dir=Path(Config.BEST_ITERATION_SNAPSHOT_DIRNAME),

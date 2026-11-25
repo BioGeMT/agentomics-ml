@@ -10,7 +10,6 @@ from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 from agentomics.datasets.data_contract import (
     ID_COLUMN_NAME,
-    LABELS_FILE_NAME,
     MINI_TRAIN_SPLIT,
     PREDICTION_COLUMN_NAME,
     SUPPLEMENTARY_DIR_NAME,
@@ -58,14 +57,20 @@ class ModelInferenceStep(AgentomicsAgenticStep):
 
     def step_prompt(self) -> str:
         model_training = require_step_output(self.config, ModelTrainingStep.step_id, self.config.current_iteration_dir)
-        output_file_description = get_task(self.config.task_type).inference_output_description(
+        task = get_task(self.config.task_type)
+        output_file_description = task.inference_output_description(
             load_dataset_metadata(self.config)["task_metadata"],
+        )
+        coverage = (
+            "Generate the requested number of outputs for every request. Link each output using request_id."
+            if task.uses_request_manifests else
+            "Produce one prediction per input sample and preserve the input sample IDs."
         )
 
         return f"""
         Your next task: create inference.py file.
         If your model can be accelerated by GPU, implement the code to use GPU.
-        The inference script must produce a prediction for every single input sample. Don't skip any samples. The 'id' values from the input folder data must be preserved in the output file.
+        {coverage}
         The inference script must use the same architecture as your current trained model from 'train.py' and use the artifacts produced by that script (located at '{model_training.path_to_artifacts_dir}').
         The inference script will be taking the following named arguments:
         --input (a split input folder path). This folder has the same structure as train/input and contains no labels.
@@ -101,8 +106,9 @@ class ModelInferenceStep(AgentomicsAgenticStep):
                 "iteration folder, which will not accessible during final testing. If you want to re-use "
                 "a file from a past iteration, copy it into the current working directory and use its path."
             )
-        if does_file_contain_string(inference_file_path, "labels.csv"):
-            raise ModelRetry("Inference file contains references to labels.csv, which will not be accessible during final testing.")
+        reference_filename = get_task(self.config.task_type).reference_filename
+        if does_file_contain_string(inference_file_path, reference_filename):
+            raise ModelRetry(f"Inference file references {reference_filename}, which is outside the inference input.")
         dataset_supplementary_path = self.config.supplementary_dir
         if dataset_supplementary_path.is_dir() and does_file_contain_string(
             inference_file_path, SUPPLEMENTARY_DIR_NAME + "/"
@@ -129,8 +135,9 @@ class ModelInferenceStep(AgentomicsAgenticStep):
         data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
         evaluation_stage = "dry_run"
         split_path = Path(data_split.mini_train_path)
-        labels_path = split_path / LABELS_FILE_NAME
-        output_path = self.config.current_step_dir / "eval_predictions_dry_run.csv"
+        task = get_task(self.config.task_type)
+        labels_path = split_path / task.reference_filename
+        output_path = self.config.current_step_dir / task.evaluation_filename(evaluation_stage)
         inference_result = run_inference_on_split(
             split_path=split_path,
             output_path=output_path,
@@ -142,17 +149,19 @@ class ModelInferenceStep(AgentomicsAgenticStep):
             print("DRY RUN EVAL FAIL during inference:", inference_result.stderr)
             message = collapse_repeated_lines(f"Inference script validation failed: {str(inference_result)}")
             raise ModelRetry(concise_output(message))
-        self._validate_dry_run_predictions(
-            labels_path=labels_path,
-            predictions_path=output_path,
-            inference_result=inference_result,
-        )
+        if not task.uses_request_manifests:
+            self._validate_dry_run_predictions(
+                labels_path=labels_path,
+                predictions_path=output_path,
+                inference_result=inference_result,
+            )
         self._compute_dry_run_metrics(
             output_path=output_path,
             labels_path=labels_path,
-            numeric_label_col=dataset_metadata["numeric_label_col"],
+            numeric_label_col=dataset_metadata.get("numeric_label_col"),
             task_type=dataset_metadata["task_type"],
             evaluation_stage=evaluation_stage,
+            task_metadata=self.config.task_metadata if task.uses_request_manifests else None,
         )
         print("DRY RUN EVAL SUCCESS")
 
@@ -198,9 +207,10 @@ class ModelInferenceStep(AgentomicsAgenticStep):
         self,
         output_path: Path,
         labels_path: Path,
-        numeric_label_col: str,
+        numeric_label_col: str | None,
         task_type: str,
         evaluation_stage: str,
+        task_metadata: dict | None = None,
     ) -> None:
         try:
             compute_metrics(
@@ -209,6 +219,7 @@ class ModelInferenceStep(AgentomicsAgenticStep):
                 numeric_label_col=numeric_label_col,
                 task_type=task_type,
                 evaluation_stage=evaluation_stage,
+                task_metadata=task_metadata,
             )
             # TODO should this be in finally?
             remove_path(output_path)

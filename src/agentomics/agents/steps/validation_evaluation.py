@@ -19,7 +19,6 @@ from agentomics.runtime.step_outputs import load_step_output, require_step_outpu
 from agentomics.utils.config import Config
 from agentomics.utils.exceptions import AgentScriptFailed, StepFailed
 from agentomics.utils.ml_tasks import get_task
-from agentomics.datasets.data_contract import LABELS_FILE_NAME
 
 
 class ValidationEvaluationOutput(BaseModel):
@@ -61,7 +60,8 @@ class ValidationEvaluationStep(AgentomicsStep):
         )
         best_metrics = {} if validation_output is None else dict(validation_output.metrics)
         task = get_task(config.task_type)
-        higher_is_better = task.metrics()[metric_name].higher_is_better
+        _, supported_metrics = task.validation_metrics(config.task_metadata)
+        higher_is_better = supported_metrics[metric_name].higher_is_better
         new_value = new_metrics[validation_metric_key]
         best_value = best_metrics[validation_metric_key]
         return new_value > best_value if higher_is_better else new_value < best_value
@@ -96,11 +96,12 @@ class ValidationEvaluationStep(AgentomicsStep):
         inference_script_path = Path(model_inference.path_to_inference_file)
         training_artifacts_dir = Path(model_training.path_to_artifacts_dir)
         data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
+        task = get_task(self.config.task_type)
         for evaluation_stage in ["validation", "train"]:
             print(f"  Running {evaluation_stage} inference...")
             split_path = Path(data_split.val_path if evaluation_stage == "validation" else data_split.train_path)
-            labels_path = split_path / LABELS_FILE_NAME
-            output_path = self.config.current_step_dir / f"eval_predictions_{evaluation_stage}.csv"
+            labels_path = split_path / task.reference_filename
+            output_path = self.config.current_step_dir / task.evaluation_filename(evaluation_stage)
             try:
                 result = run_inference_on_split(
                     split_path=split_path,
@@ -114,9 +115,10 @@ class ValidationEvaluationStep(AgentomicsStep):
                 evaluation_metrics = compute_metrics(
                     results_file=output_path,
                     labels_path=labels_path,
-                    numeric_label_col=dataset_metadata["numeric_label_col"],
+                    numeric_label_col=dataset_metadata.get("numeric_label_col"),
                     task_type=dataset_metadata["task_type"],
                     evaluation_stage=evaluation_stage,
+                    task_metadata=self.config.task_metadata if task.uses_request_manifests else None,
                 )
                 metrics.update(
                     {

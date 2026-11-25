@@ -155,39 +155,45 @@ class DataSplitStep(AgentomicsAgenticStep):
                     f"train_path='{TRAIN_SPLIT}', val_path='{VALIDATION_SPLIT}', mini_train_path='{MINI_TRAIN_SPLIT}'. "
                     f"Received: train_path='{train_path.name}', val_path='{val_path.name}', mini_train_path='{mini_train_path.name}'."
                 )
-            expected_structure = self._load_expected_input_structure()
+            task = get_task(self.config.task_type)
             try:
-                validate_splits(
-                    {TRAIN_SPLIT: train_path, VALIDATION_SPLIT: val_path, MINI_TRAIN_SPLIT: mini_train_path},
-                    expected_structure,
-                )
-            except ValueError as exc:
+                if task.uses_request_manifests:
+                    train, val, mini_train = (
+                        task.validate_split(path, self.config.task_metadata)
+                        for path in (train_path, val_path, mini_train_path)
+                    )
+                    train_ids, val_ids, mini_train_ids = (
+                        set(split.requests) for split in (train, val, mini_train)
+                    )
+                else:
+                    validate_splits(
+                        {TRAIN_SPLIT: train_path, VALIDATION_SPLIT: val_path, MINI_TRAIN_SPLIT: mini_train_path},
+                        self._load_expected_input_structure(),
+                    )
+                    train_df, val_df, mini_train_df = (
+                        pd.read_csv(path / LABELS_FILE_NAME, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
+                        for path in (train_path, val_path, mini_train_path)
+                    )
+                    train_ids, val_ids, mini_train_ids = (
+                        set(frame[ID_COLUMN_NAME]) for frame in (train_df, val_df, mini_train_df)
+                    )
+                    task.validate_mini_train(train_df, mini_train_df)
+            except (OSError, ValueError) as exc:
                 raise ModelRetry(str(exc)) from exc
 
-            train_df = pd.read_csv(train_path / LABELS_FILE_NAME, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
-            val_ids = set(
-                pd.read_csv(val_path / LABELS_FILE_NAME, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)[ID_COLUMN_NAME].tolist()
-            )
-            train_ids = set(train_df[ID_COLUMN_NAME].tolist())
             overlapping_ids = train_ids & val_ids
             if overlapping_ids:
                 raise ModelRetry(
-                    "Train and validation labels.csv files have overlapping ids. "
+                    "Train and validation splits have overlapping IDs. "
                     f"First overlaps: {list(overlapping_ids)[:20]}"
                 )
 
-            mini_train_df = pd.read_csv(mini_train_path / LABELS_FILE_NAME, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
-            mini_train_ids = set(mini_train_df[ID_COLUMN_NAME].tolist())
             if not mini_train_ids.issubset(train_ids):
                 extra_ids = mini_train_ids - train_ids
                 raise ModelRetry(
                     f"mini_train IDs must be a subset of training IDs. "
                     f"Found {len(extra_ids)} IDs not in train: {list(extra_ids)[:10]}"
                 )
-            try:
-                get_task(self.config.task_type).validate_mini_train(train_df, mini_train_df)
-            except ValueError as exc:
-                raise ModelRetry(str(exc)) from exc
 
             if self._is_mini_train_only():
                 # finalize_output() creates these two as symlinks to the provided dataset splits.
@@ -200,7 +206,13 @@ class DataSplitStep(AgentomicsAgenticStep):
                 raise ModelRetry("Train, validation, and mini_train split folders must be in the same directory.")
             generated_split_paths = self._get_generated_split_paths(result)
             for split_path in generated_split_paths:
-                self.validate_generated_split(split_path, self.config.dataset_dir)
+                if task.uses_request_manifests:
+                    try:
+                        validate_symlinks_targets_in(split_path, split_path)
+                    except ValueError as exc:
+                        raise ModelRetry(str(exc)) from exc
+                else:
+                    self.validate_generated_split(split_path, self.config.dataset_dir)
             if not generated_split_paths:
                 result.split_version = int(train_path.parent.name.removeprefix("split_"))
                 result.splitting_strategy = self._get_split_strategy(result.split_version)
@@ -229,7 +241,11 @@ class DataSplitStep(AgentomicsAgenticStep):
         latest_split_dir = self._get_latest_split_dir()
         current_step_dir = self.config.current_step_dir
 
-        validation_instructions, mini_train_size_instructions = get_task(self.config.task_type).split_instructions()
+        task = get_task(self.config.task_type)
+        if task.uses_request_manifests:
+            return self._generation_split_prompt(latest_split_dir, current_step_dir)
+
+        validation_instructions, mini_train_size_instructions = task.split_instructions()
         mini_train_instructions = (
             f"Additional mini-train instructions: {mini_train_size_instructions}"
             if mini_train_size_instructions else ""
@@ -285,6 +301,29 @@ class DataSplitStep(AgentomicsAgenticStep):
 
             {extra_info}
             """
+
+    def _generation_split_prompt(self, latest_split_dir: Path | None, current_step_dir: Path) -> str:
+        source = self.config.dataset_dir
+        if self._is_mini_train_only():
+            selection = (
+                f"Use the provided train and validation splits in {source}. "
+                "Create only mini_train as a subset of train, and return paths for all three splits."
+            )
+        else:
+            selection = (
+                f"Split {source / TRAIN_SPLIT} into disjoint train and validation sets, "
+                "and create mini_train as a subset of train. Return paths for all three splits."
+            )
+            if latest_split_dir is not None:
+                selection += f" You may instead return the existing splits in {latest_split_dir}."
+        return f"""
+        {selection}
+        Write newly generated split folders in {current_step_dir}.
+        Each split has input/requests.jsonl and may have references.jsonl alongside input/.
+        Preserve original IDs, request contents, and all reference samples for selected requests.
+        Put request payloads in their split's input/ and keep reference payloads outside input/.
+        Use only local paths. Subset shared files by the selected record keys for each split.
+        """
 
     def on_iteration_start(self, iteration: int) -> None:
         has_reusable = self._get_latest_split_dir() is not None

@@ -12,18 +12,22 @@ from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
 from agentomics.runtime.conda_utils import restore_iteration_environment
 from agentomics.runtime.evaluate import evaluate_predictions
 from agentomics.runtime.filesystem import (
+    remove_path,
     resolve_inference_paths,
     resolve_iteration_root,
     restore_host_ownership,
 )
 from agentomics.runtime.inference_runner import run_inference_script
+from agentomics.runtime.read_write_utils import load_config_from_run_dir_and_reroot
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 
 def prepare_inference_input(
     input_path: Path,
     output_split_dir: Path,
     label_column: str | None = None,
     id_column: str | None = None,
+    uses_request_manifests: bool = False,
 ) -> Path:
     input_path = Path(input_path)
     if input_path.is_dir():
@@ -34,6 +38,8 @@ def prepare_inference_input(
         return input_path
 
     output_split_dir = Path(output_split_dir)
+    if uses_request_manifests:
+        raise ValueError("Conditional generation inference requires a directory containing input/requests.jsonl")
     convert_inference_csv(
         csv_path=input_path,
         output_split_dir=output_split_dir,
@@ -42,8 +48,11 @@ def prepare_inference_input(
     )
     return output_split_dir
 
-def _compute_metrics(agent_dir: Path, input_split: Path, output_path: Path, wandb_prefix: str | None) -> Path | None:
-    labels_path = input_split / LABELS_FILE_NAME
+def _compute_metrics(
+    agent_dir: Path, input_split: Path, output_path: Path,
+    wandb_prefix: str | None, reference_filename: str = LABELS_FILE_NAME,
+) -> Path | None:
+    labels_path = input_split / reference_filename
     if not labels_path.is_file():
         return None
 
@@ -53,6 +62,8 @@ def _compute_metrics(agent_dir: Path, input_split: Path, output_path: Path, wand
     return metrics_path
 
 def _run_single_inference(arguments: Namespace) -> None:
+    config = load_config_from_run_dir_and_reroot(arguments.agent_dir / Config.RUN_DIRNAME)
+    task = get_task(config.task_type)
     iteration_root = resolve_iteration_root(arguments.agent_dir, arguments.iteration_dir)
     inference_script = iteration_root / "model_inference" / "inference.py"
     if not inference_script.is_file():
@@ -76,6 +87,7 @@ def _run_single_inference(arguments: Namespace) -> None:
             input_path=arguments.input_path,
             output_split_dir=temporary_root / "input",
             label_column=arguments.label_col,
+            uses_request_manifests=task.uses_request_manifests,
         )
         environment = os.environ.copy()
         if arguments.cpu_only:
@@ -83,6 +95,10 @@ def _run_single_inference(arguments: Namespace) -> None:
             environment["CUDA_VISIBLE_DEVICES"] = ""
 
         print("Running inference")
+        if task.uses_request_manifests:
+            if arguments.output.is_dir():
+                raise IsADirectoryError(arguments.output)
+            remove_path(arguments.output)
         run_inference_script(
             env_path=environment_path,
             script_path=inference_script,
@@ -97,8 +113,12 @@ def _run_single_inference(arguments: Namespace) -> None:
             raise FileNotFoundError(
                 f"Inference completed without creating the prediction output: {arguments.output}"
             )
+        if task.uses_request_manifests:
+            task.read_predictions(input_split / INPUT_DIR_NAME, arguments.output, config.task_metadata)
         print("Inference done")
-        metrics_path = _compute_metrics(arguments.agent_dir, input_split, arguments.output, arguments.wandb_prefix)
+        metrics_path = _compute_metrics(
+            arguments.agent_dir, input_split, arguments.output, arguments.wandb_prefix, task.reference_filename,
+        )
         restore_host_ownership(arguments.output)
         if metrics_path is not None:
             restore_host_ownership(metrics_path)
@@ -122,6 +142,8 @@ def _run_all_iterations(arguments: Namespace) -> None:
         )
 
     print(f"Evaluating {len(iteration_directories)} archived iteration(s) on {arguments.input_path}")
+    config = load_config_from_run_dir_and_reroot(run_directory)
+    prediction_filename = get_task(config.task_type).prediction_filename
     successful_iterations = 0
     failed_iterations = 0
     for iteration_directory in iteration_directories:
@@ -130,7 +152,7 @@ def _run_all_iterations(arguments: Namespace) -> None:
         try:
             iteration_arguments = Namespace(**vars(arguments))
             iteration_arguments.iteration_dir = Path(Config.RUN_DIRNAME) / iteration_name
-            iteration_arguments.output = arguments.output.parent / f"{iteration_name}_predictions.csv"
+            iteration_arguments.output = arguments.output.parent / f"{iteration_name}_{prediction_filename}"
             _run_single_inference(iteration_arguments)
             successful_iterations += 1
         except Exception as error:
@@ -138,7 +160,7 @@ def _run_all_iterations(arguments: Namespace) -> None:
             print(f"Warning: Inference failed for {iteration_name}; continuing: {error}", file=sys.stderr)
     print(
         f"All iterations done: {successful_iterations} succeeded, {failed_iterations} failed. "
-        f"Predictions written to {arguments.output.parent}/<iteration>_predictions.csv"
+        f"Predictions written to {arguments.output.parent}/<iteration>_{prediction_filename}"
     )
     if successful_iterations == 0:
         raise RuntimeError("Inference failed for every archived iteration")

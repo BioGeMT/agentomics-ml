@@ -8,8 +8,8 @@ from pydantic_ai import Agent
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
 from agentomics.agents.steps.data_split import DataSplitStep
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
-from agentomics.datasets.data_contract import LABELS_FILE_NAME
 from agentomics.runtime.step_outputs import require_step_output
+from agentomics.utils.ml_tasks import get_task
 
 
 class PredictionExplorationOutput(AgenticStepOutput):
@@ -42,13 +42,14 @@ class PredictionExplorationStep(AgentomicsAgenticStep):
         current_iteration_dir = self.config.current_iteration_dir
         data_split = require_step_output(self.config, DataSplitStep.step_id, current_iteration_dir)
         validation_path = data_split.val_path
-        labels_path = Path(validation_path) / LABELS_FILE_NAME
+        task = get_task(self.config.task_type)
+        labels_path = Path(validation_path) / task.reference_filename
         predictions_path = (
-            self.config.archived_step_dir(ValidationEvaluationStep.step_id) / "eval_predictions_validation.csv"
+            self.config.archived_step_dir(ValidationEvaluationStep.step_id) / task.evaluation_filename("validation")
         )
         return f"""
             Your next task: Identify where the model's predictions on the validation set ({validation_path}) succeed, fail, and prediction biases.
-            The predictions of the inference script on the validation set are already in {predictions_path}, and the validation labels are in {labels_path}.
+            The predictions of the inference script on the validation set are already in {predictions_path}. Reference data, when available, is in {labels_path}.
             Analyze these predictions; do not run inference again. To analyze a subset of the validation set, filter these predictions.
             If you need to write code for the analysis, create a separate script.
             """

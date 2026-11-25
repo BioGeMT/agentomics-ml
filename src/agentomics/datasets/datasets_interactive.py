@@ -7,6 +7,7 @@ from rich.console import Console
 from rich.table import Table
 
 from agentomics.datasets.data_contract import (
+    INPUT_DIR_NAME,
     LABEL_COLUMN_NAME,
     LABELS_FILE_NAME,
     METADATA_FILE_NAME,
@@ -14,6 +15,8 @@ from agentomics.datasets.data_contract import (
     VALIDATION_SPLIT,
 )
 from agentomics.utils.ml_tasks import get_task_names
+from agentomics.utils.ml_tasks.conditional_generation import read_generation_requests
+from agentomics.datasets.generation_manifest import REQUESTS_FILE_NAME
 from agentomics.utils.user_input import get_user_input_for_int
 
 console = Console()
@@ -23,13 +26,12 @@ def _get_single_dataset_info(dataset_dir: Path) -> dict | None:
         return None
 
     base = {"name": dataset_dir.name, "path": dataset_dir}
-    train_labels_path = dataset_dir / TRAIN_SPLIT / LABELS_FILE_NAME
-    validation_labels_path = dataset_dir / VALIDATION_SPLIT / LABELS_FILE_NAME
     try:
-        train_rows = len(pd.read_csv(train_labels_path)) if train_labels_path.is_file() else None
-        validation_rows = len(pd.read_csv(validation_labels_path)) if validation_labels_path.is_file() else None
+        train_rows, validation_rows = (
+            _count_split_rows(dataset_dir / split) for split in (TRAIN_SPLIT, VALIDATION_SPLIT)
+        )
     except Exception as exc:
-        return {**base, "status": f"Invalid labels.csv: {exc}"}
+        return {**base, "status": f"Invalid dataset records: {exc}"}
 
     metadata_path = dataset_dir / METADATA_FILE_NAME
     if not metadata_path.is_file():
@@ -51,6 +53,14 @@ def _get_single_dataset_info(dataset_dir: Path) -> dict | None:
         }
     except Exception as exc:
         return {**base, "status": f"Invalid metadata.json: {exc}"}
+
+
+def _count_split_rows(split_dir: Path) -> int | None:
+    input_dir = split_dir / INPUT_DIR_NAME
+    if (input_dir / REQUESTS_FILE_NAME).is_file():
+        return len(read_generation_requests(input_dir))
+    labels_path = split_dir / LABELS_FILE_NAME
+    return len(pd.read_csv(labels_path)) if labels_path.is_file() else None
 
 def get_all_datasets_info(datasets_dir: Path) -> list[dict]:
     if not datasets_dir.exists():

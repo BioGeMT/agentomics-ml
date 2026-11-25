@@ -194,7 +194,7 @@ def run_agent_interactive(arguments: argparse.Namespace) -> int:
         fit=existing_config is None,
     )
     task_type = dataset_metadata["task_type"]
-    val_metric = resolve_val_metric(task_type, arguments.val_metric)
+    val_metric = resolve_val_metric(task_type, arguments.val_metric, dataset_metadata["task_metadata"])
     split_allowed_iterations = arguments.split_allowed_iterations
     if (prepared_datasets_dir / dataset / VALIDATION_SPLIT).exists():
         split_allowed_iterations = 0
