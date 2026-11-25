@@ -218,7 +218,7 @@ def load_dataset_meta_from_config(config: Config) -> DatasetMeta:
 def _find_versioned_split_labels(config: Config, split_name: str, split_version: int | None) -> Optional[Path]:
     if split_version is None:
         return None
-    candidate = config.splits_dir / f"split_{split_version}" / split_name / LABELS_FILE_NAME
+    candidate = config.splits_dir / f"split_{split_version}" / split_name / get_task(config.task_type).reference_filename
     return candidate if candidate.exists() else None
 
 def _get_iteration_split_version(config: Config, iter_dir: Path) -> int | None:
@@ -241,8 +241,9 @@ def gather_iteration_inputs(
     val_csv = _find_versioned_split_labels(config, VALIDATION_SPLIT, split_version)
 
     validation_evaluation_dir = iter_dir / ValidationEvaluationStep.step_id
-    train_preds = validation_evaluation_dir / "eval_predictions_train.csv"
-    val_preds = validation_evaluation_dir / "eval_predictions_validation.csv"
+    task = get_task(config.task_type)
+    train_preds = validation_evaluation_dir / task.evaluation_filename("train")
+    val_preds = validation_evaluation_dir / task.evaluation_filename("validation")
 
     splits: List[SplitArtifacts] = [
         SplitArtifacts("train", train_csv, train_preds, get_split_metrics(validation_metrics, "train")),
@@ -255,8 +256,8 @@ def gather_iteration_inputs(
         for test_metrics_path in sorted(snapshot_dir.glob("eval_predictions_test*.metrics.json")):
             predictions_stem = test_metrics_path.name.removesuffix(".metrics.json")
             split_name = predictions_stem.removeprefix("eval_predictions_")
-            test_preds = snapshot_dir / f"{predictions_stem}.csv"
-            test_labeled = snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
+            test_preds = snapshot_dir / task.evaluation_filename(split_name)
+            test_labeled = None if task.uses_request_manifests else snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
             test_metrics = load_saved_metrics(test_metrics_path)
             splits.append(
                 SplitArtifacts(split_name, test_labeled, test_preds, test_metrics)
@@ -270,13 +271,16 @@ def build_plots_for_split(
     plots_dir: Path,
     iteration: int,
 ) -> Dict[str, Path]:
+    task = get_task(meta.task_type)
+    if task.uses_request_manifests:
+        return {}
     labeled = safe_read_csv(split.labeled_csv)
     preds = safe_read_csv(split.preds_csv)
     if labeled is None or preds is None:
         return {}
 
     try:
-        plot_data = get_task(meta.task_type).get_plot_data(
+        plot_data = task.get_plot_data(
             labeled, preds, meta.task_metadata,
         )
     except Exception as e:

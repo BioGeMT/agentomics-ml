@@ -50,9 +50,12 @@ def run_inference_on_split(
         artifacts_dir=training_artifacts_dir,
     )
 
-def compute_metrics(results_file: Path, labels_path: Path, numeric_label_col: str, task_type: str, evaluation_stage: str) -> dict | None:
+def compute_metrics(
+    results_file: Path, labels_path: Path, numeric_label_col: str,
+    task_type: str, evaluation_stage: str, task_metadata: dict | None = None,
+) -> dict | None:
     """Compute metrics from inference output. Returns None if labels_path does not exist."""
-    if not labels_path.exists():
+    if not labels_path.exists() and task_metadata is None:
         return None
     try:
         return get_metrics(
@@ -60,6 +63,7 @@ def compute_metrics(results_file: Path, labels_path: Path, numeric_label_col: st
             test_file=labels_path,
             numeric_label_col=numeric_label_col,
             task_type=task_type,
+            task_metadata=task_metadata,
         )
     except Exception as error:
         #TODO needs a prediction-specific exception?

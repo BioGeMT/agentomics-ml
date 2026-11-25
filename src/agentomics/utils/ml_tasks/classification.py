@@ -12,10 +12,10 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.datasets.label_processing import merge_labels_and_preds
 from agentomics.utils.metrics import Metric
-from agentomics.utils.ml_tasks.base import MLTask
+from agentomics.utils.ml_tasks.base import TabularMLTask
 
 
-class ClassificationTask(MLTask):
+class ClassificationTask(TabularMLTask):
     name = "classification"
     MINI_TRAIN_SAMPLES_PER_CLASS = 100
     PROBABILITY_COLUMN_PREFIX = "probability_"

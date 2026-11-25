@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 import pandas as pd
 
@@ -6,14 +7,15 @@ from agentomics.utils.metrics import Metric
 
 
 class MLTask(ABC):
-    """Define label preparation, scoring, and workflow hooks for an ML task.
-
-    Label DataFrames contain one row per sample, keyed by `id`. Raw label
-    tables use `label`, and prepared label tables use `numeric_label`.
-    Prediction tables also use `id`, with prediction columns defined by the task.
-    """
+    """Define artifact names, metrics, and workflow hooks for an ML task."""
 
     name: str
+    uses_request_manifests = False
+    reference_filename = "labels.csv"
+    prediction_filename = "predictions.csv"
+
+    def evaluation_filename(self, split: str) -> str:
+        return f"eval_predictions_{split}{Path(self.prediction_filename).suffix}"
 
     @abstractmethod
     def metrics(self) -> dict[str, Metric]:
@@ -24,6 +26,35 @@ class MLTask(ABC):
     def default_validation_metric(self) -> str:
         """Task-specific default metric used to select the best model."""
         raise NotImplementedError
+
+    def validation_metrics(self, metadata: dict) -> tuple[str, dict[str, Metric]]:
+        return self.default_validation_metric(), self.metrics()
+
+    @abstractmethod
+    def inference_output_description(self, metadata: dict) -> str:
+        """Describe the task's prediction format for the inference agent."""
+        raise NotImplementedError
+
+    def validate_collection_classes(self, classes: list[str] | None) -> None:
+        """Apply optional class-list rules for data collection."""
+
+    def get_task_knowledge(self, metadata: dict) -> str:
+        """Optional task-specific context appended to the dataset description."""
+        return ""
+
+    def split_instructions(self) -> tuple[str, str]:
+        """Optional validation and mini-train instructions for the split agent."""
+        return "", ""
+
+    def get_plot_data(
+        self, labeled: pd.DataFrame, predictions: pd.DataFrame, metadata: dict,
+    ) -> dict[str, tuple[pd.Series, pd.Series]]:
+        """Return reference and prediction pairs keyed by report plot name."""
+        return {}
+
+
+class TabularMLTask(MLTask):
+    """Prepare and score one label row and one prediction row per sample."""
 
     @abstractmethod
     def score(self, labels: pd.DataFrame, predictions: pd.DataFrame) -> dict[str, float]:
@@ -65,40 +96,3 @@ class MLTask(ABC):
         Raise `ValueError` if mini-train violates the task's rules.
         """
         raise NotImplementedError
-
-    @abstractmethod
-    def inference_output_description(self, metadata: dict) -> str:
-        """Describe the task's prediction format for the inference agent."""
-        raise NotImplementedError
-
-    def validate_collection_classes(self, classes: list[str] | None) -> None:
-        """Apply optional class-list rules for data collection.
-
-        Raise `ValueError` if the supplied classes violate the task's rules.
-        """
-        return None
-
-    def get_task_knowledge(self, metadata: dict) -> str:
-        """Optional task-specific context appended to the dataset description."""
-        return ""
-
-    def split_instructions(self) -> tuple[str, str]:
-        """Optional task-specific instructions for the split agent.
-        Returns a tuple of (validation instructions, mini-train instructions).
-        """
-        return ("", "")
-
-    def get_plot_data(
-        self, labeled: pd.DataFrame, predictions: pd.DataFrame, metadata: dict,
-    ) -> dict[str, tuple[pd.Series, pd.Series]]:
-        """Prepare plot data for one split in the final report.
-
-        Return a dictionary keyed by registered plot name, such as `roc` or
-        `pred_vs_actual`. Each value is a pair of pandas Series containing
-        reference labels first and predictions or scores second.
-
-        The final report passes each pair to its plot renderer and includes
-        the resulting image. Return an empty dictionary to skip plots for
-        this split. Metrics and other report content are still included.
-        """
-        return {}
