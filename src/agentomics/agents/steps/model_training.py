@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agentomics.utils.ml_tasks import get_task
+
 from collections.abc import Callable
 import os
 import shutil
@@ -135,6 +137,12 @@ class ModelTrainingStep(AgentomicsAgenticStep):
         - If you implement early stopping and know how many epochs remain before stopping, include early_stopping_patience_remaining in reporter.report_epoch(...).
 """
         data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
+        task = get_task(self.config.task_type)
+        split_layout = (
+            "It contains input/requests.jsonl and may contain references.jsonl, linked by request_id."
+            if task.uses_request_manifests else
+            "It contains data in input/ and labels keyed by id in labels.csv."
+        )
         return f"""
         Your next task: implement training code and train your model.
         Training guidelines:
@@ -148,8 +156,8 @@ class ModelTrainingStep(AgentomicsAgenticStep):
         - Save the training script directly as train.py in the current step directory, not inside a nested folder.
         - Do not read supplementary/ directly from train.py. If you need files from there, copy them into your current step directory.
         The train script should take the following parameters
-        --train-data (a path to the training split folder. This folder contains input/ with the data files and labels.csv with labels keyed by id.)
-        --validation-data (a path to the validation split folder. This folder contains input/ with the data files and labels.csv with labels keyed by id. For example for the purposes of early-stopping. If the training script doesn't need validation data, still include the argument for compatibility and don't use it.)
+        --train-data (path to the training split folder. {split_layout})
+        --validation-data (path to the validation split folder. {split_layout} Accept this argument even if training does not use it.)
         --artifacts-dir (path to a directory that will be populated by the training script with artifacts needed to use the trained model for predictions (e.g. produced model weights, produced tokenizers, ...). This directory should contain only final inference artifacts and must not contain training caches, full train/validation tensors, downloaded package caches, or other regenerable intermediate files. This directory should not contain any other external sources like imported scripts, conda packages, foundation models, etc..)
         The script must not accept any other parameters.
 

@@ -10,10 +10,10 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.datasets.label_processing import merge_labels_and_preds
 from agentomics.utils.metrics import Metric
-from agentomics.utils.ml_tasks.base import MLTask
+from agentomics.utils.ml_tasks.base import TabularMLTask
 
 
-class RegressionTask(MLTask):
+class RegressionTask(TabularMLTask):
     name = "regression"
     MINI_TRAIN_SAMPLE_COUNT = 100
 

@@ -9,13 +9,13 @@ import pandas as pd
 
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
 from agentomics.datasets.data_contract import (
-    LABELS_FILE_NAME,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
 )
 from agentomics.runtime.read_write_utils import load_best_iteration_snapshot_iteration
 from agentomics.runtime.step_outputs import load_step_output
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 
 
 @dataclass(frozen=True)
@@ -108,7 +108,8 @@ def _find_versioned_split_labels(
 ) -> Optional[Path]:
     if split_version is None:
         return None
-    candidate = config.splits_dir / f"split_{split_version}" / split_name / LABELS_FILE_NAME
+    reference_filename = get_task(config.task_type).reference_filename
+    candidate = config.splits_dir / f"split_{split_version}" / split_name / reference_filename
     return candidate if candidate.exists() else None
 
 
@@ -126,8 +127,9 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
     val_csv = _find_versioned_split_labels(config, VALIDATION_SPLIT, split_version)
 
     validation_evaluation_dir = iter_dir / ValidationEvaluationStep.step_id
-    train_preds = validation_evaluation_dir / "eval_predictions_train.csv"
-    val_preds = validation_evaluation_dir / "eval_predictions_validation.csv"
+    task = get_task(config.task_type)
+    train_preds = validation_evaluation_dir / task.evaluation_filename(TRAIN_SPLIT)
+    val_preds = validation_evaluation_dir / task.evaluation_filename(VALIDATION_SPLIT)
 
     splits = [
         SplitArtifacts("train", train_csv, train_preds, get_split_metrics(validation_metrics, "train")),
@@ -141,8 +143,10 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
         ):
             predictions_stem = test_metrics_path.name.removesuffix(".metrics.json")
             split_name = predictions_stem.removeprefix("eval_predictions_")
-            test_preds = config.best_iteration_snapshot_dir / f"{predictions_stem}.csv"
-            test_labeled = config.best_iteration_snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
+            test_preds = config.best_iteration_snapshot_dir / task.evaluation_filename(split_name)
+            test_labeled = None
+            if not task.uses_request_manifests:
+                test_labeled = config.best_iteration_snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
             splits.append(
                 SplitArtifacts(
                     split_name,

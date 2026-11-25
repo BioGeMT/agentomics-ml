@@ -38,6 +38,7 @@ from agentomics.datasets.label_processing import (
 )
 from agentomics.runtime.filesystem import create_absolute_symlink, find_symlinks_in_dir
 from agentomics.utils.ml_tasks import MLTask, get_task
+from agentomics.utils.ml_tasks.conditional_generation import ConditionalGenerationTask
 
 console = Console()
 
@@ -73,6 +74,23 @@ def _build_output_metadata(
     metadata["input_structure"] = input_structure
     metadata["prepared"] = True
     return metadata
+
+
+def _prepare_generation_splits(
+    task: ConditionalGenerationTask,
+    source_splits: dict[str, Path],
+    destination_dir: Path,
+    metadata: dict,
+) -> dict:
+    splits = {name: task.validate_split(path, metadata) for name, path in source_splits.items()}
+    if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
+        overlaps = splits[TRAIN_SPLIT].requests.keys() & splits[VALIDATION_SPLIT].requests.keys()
+        if overlaps:
+            raise ValueError(f"Train and validation requests have overlapping IDs: {sorted(overlaps)[:10]}")
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    for name, path in source_splits.items():
+        shutil.copytree(path, destination_dir / name, dirs_exist_ok=True)
+    return {f"{name}_rows": len(split.requests) for name, split in splits.items()}
 
 def prepare_dataset(
     source_dir: Path,
@@ -125,19 +143,56 @@ def prepare_dataset(
     if TRAIN_SPLIT not in source_splits:
         raise FileNotFoundError(f"Required train/ split is missing: {source_dir / TRAIN_SPLIT}")
 
-    for split_name, split_path in source_splits.items():
-        validate_split_entries(split_path, split_name)
-
-    input_structure = record_input_dir_structure(source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME)
-    split_labels = load_split_label_dfs(source_splits)
-
-    task = _resolve_task(source_metadata, task_type, split_labels[TRAIN_SPLIT], interactive)
-    output_metadata = _build_output_metadata(
-        source_metadata, task.name, split_labels, input_structure,
-    )
-
     if task_metadata is None:
         task_metadata = source_metadata.get("task_metadata", {})
+    task_name = task_type or source_metadata.get("task_type")
+    selected_task = get_task(task_name) if task_name is not None else None
+    if selected_task is not None and selected_task.uses_request_manifests:
+        task_metadata = selected_task.prepare_metadata(task_metadata)
+        counts = _prepare_generation_splits(selected_task, source_splits, destination_dir, task_metadata)
+        output_metadata = {
+            **source_metadata,
+            "task_type": selected_task.name,
+            "task_metadata": task_metadata,
+            "splits": {"validation_rows": None, **counts},
+            "input_structure": record_input_dir_structure(source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME),
+            "prepared": True,
+        }
+    else:
+        output_metadata = _prepare_tabular_splits(
+            source_metadata, source_splits, destination_dir, selected_task, task_metadata,
+            positive_class, negative_class, interactive, fit,
+        )
+
+    source_desc = source_dir / DATASET_DESCRIPTION_FILE_NAME
+    if source_desc.exists():
+        create_absolute_symlink(source_desc, destination_dir / DATASET_DESCRIPTION_FILE_NAME)
+    else:
+        console.print("INFO: No dataset description provided.")
+        (destination_dir / DATASET_DESCRIPTION_FILE_NAME).write_text(
+            "No dataset description available.",
+            encoding="utf-8",
+        )
+
+    source_supp = source_dir / SUPPLEMENTARY_DIR_NAME
+    if source_supp.exists():
+        create_absolute_symlink(source_supp, destination_dir / SUPPLEMENTARY_DIR_NAME)
+
+    (destination_dir / METADATA_FILE_NAME).write_text(json.dumps(output_metadata, indent=4), encoding="utf-8")
+
+    return output_metadata
+
+
+def _prepare_tabular_splits(
+    source_metadata, source_splits, destination_dir, selected_task, task_metadata,
+    positive_class, negative_class, interactive, fit,
+) -> dict:
+    for split_name, split_path in source_splits.items():
+        validate_split_entries(split_path, split_name)
+    input_structure = record_input_dir_structure(source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME)
+    split_labels = load_split_label_dfs(source_splits)
+    task = selected_task or _resolve_task(source_metadata, None, split_labels[TRAIN_SPLIT], interactive)
+    output_metadata = _build_output_metadata(source_metadata, task.name, split_labels, input_structure)
     numeric_split_labels, label_metadata = task.validate_and_numericalize_labels(
         split_labels, task_metadata, fit=fit,
         options={
@@ -159,23 +214,6 @@ def prepare_dataset(
         destination_splits[split_name] = dest_split
 
     validate_splits(destination_splits, input_structure)
-
-    source_desc = source_dir / DATASET_DESCRIPTION_FILE_NAME
-    if source_desc.exists():
-        create_absolute_symlink(source_desc, destination_dir / DATASET_DESCRIPTION_FILE_NAME)
-    else:
-        console.print("INFO: No dataset description provided.")
-        (destination_dir / DATASET_DESCRIPTION_FILE_NAME).write_text(
-            "No dataset description available.",
-            encoding="utf-8",
-        )
-
-    source_supp = source_dir / SUPPLEMENTARY_DIR_NAME
-    if source_supp.exists():
-        create_absolute_symlink(source_supp, destination_dir / SUPPLEMENTARY_DIR_NAME)
-
-    (destination_dir / METADATA_FILE_NAME).write_text(json.dumps(output_metadata, indent=4), encoding="utf-8")
-
     return output_metadata
 
 
@@ -259,6 +297,19 @@ def prepare_test_dataset(
     test_source = source_dir / TEST_SPLIT_PREFIX
     if not test_source.is_dir():
         raise FileNotFoundError(f"Required test/ split is missing: {test_source}")
+
+    if task.uses_request_manifests:
+        task_metadata = task.prepare_metadata({} if task_metadata is None else task_metadata)
+        counts = _prepare_generation_splits(task, {TEST_SPLIT_PREFIX: test_source}, destination_dir, task_metadata)
+        test_metadata = {
+            "task_type": task.name,
+            "task_metadata": task_metadata,
+            "splits": counts,
+            "input_structure": input_structure,
+            "prepared": True,
+        }
+        (destination_dir / METADATA_FILE_NAME).write_text(json.dumps(test_metadata, indent=4), encoding="utf-8")
+        return test_metadata
 
     validate_split_entries(test_source, TEST_SPLIT_PREFIX)
 

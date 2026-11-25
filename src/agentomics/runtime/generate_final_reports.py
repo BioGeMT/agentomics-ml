@@ -68,13 +68,16 @@ def build_plots_for_split(
     plots_dir: Path,
     iteration: int,
 ) -> Dict[str, Path]:
+    task = get_task(meta.task_type)
+    if task.uses_request_manifests:
+        return {}
     labeled = safe_read_csv(split.labeled_csv)
     preds = safe_read_csv(split.preds_csv)
     if labeled is None or preds is None:
         return {}
 
     try:
-        plot_data = get_task(meta.task_type).get_plot_data(
+        plot_data = task.get_plot_data(
             labeled, preds, meta.task_metadata,
         )
     except Exception as e:
