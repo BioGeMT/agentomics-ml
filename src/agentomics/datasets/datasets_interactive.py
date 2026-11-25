@@ -15,8 +15,8 @@ from agentomics.datasets.data_contract import (
     VALIDATION_SPLIT,
 )
 from agentomics.utils.ml_tasks import get_task_names
-from agentomics.utils.ml_tasks.conditional_generation import read_generation_requests
 from agentomics.datasets.generation_manifest import REQUESTS_FILE_NAME
+from agentomics.datasets.generation_split import read_generation_requests
 from agentomics.utils.user_input import get_user_input_for_int
 
 console = Console()

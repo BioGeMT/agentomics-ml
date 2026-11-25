@@ -7,22 +7,15 @@ from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.datasets.generation_manifest import (
     PREDICTIONS_FILE_NAME,
     REFERENCES_FILE_NAME,
-    REQUESTS_FILE_NAME,
     ManifestRecord,
     output_count,
     read_manifest,
     validate_output_counts,
-    validate_request_links,
 )
+from agentomics.datasets.generation_payloads import validate_output_requirements, validate_payloads
+from agentomics.datasets.generation_split import GenerationSplit, read_generation_requests, read_generation_split
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
-
-
-@dataclass(frozen=True)
-class GenerationSplit:
-    directory: Path
-    requests: dict[str, ManifestRecord]
-    references: dict[str, ManifestRecord] | None
 
 
 @dataclass(frozen=True)
@@ -39,7 +32,7 @@ def _validate_exact_match_split(split: GenerationSplit) -> None:
     if any(reference.path is not None for reference in references.values()):
         raise ValueError(f"{split.directory}: exact_match requires inline JSON references")
     referenced_ids = {reference.request_id for reference in references.values()}
-    for request_id in split.requests.keys() - referenced_ids:
+    for request_id in sorted(split.requests.keys() - referenced_ids):
         raise ValueError(f"{split.directory}: exact_match requires a reference for request {request_id!r}")
 
 
@@ -84,29 +77,6 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
 }
 
 
-def read_generation_requests(input_dir: Path) -> dict[str, ManifestRecord]:
-    path = input_dir / REQUESTS_FILE_NAME
-    if not path.resolve().is_relative_to(input_dir.resolve()):
-        raise ValueError(f"{path}: request manifest must stay inside input/")
-    return read_manifest(path, requests=True)
-
-
-def read_generation_split(directory: Path) -> GenerationSplit:
-    input_dir = directory / INPUT_DIR_NAME
-    requests = read_generation_requests(input_dir)
-    references_path = directory / REFERENCES_FILE_NAME
-    references = None
-    if references_path.exists():
-        if references_path.is_symlink():
-            raise ValueError(f"{references_path}: reference manifest must be a regular file")
-        references = read_manifest(references_path)
-        validate_request_links(requests, references)
-        for reference in references.values():
-            if reference.path and (directory / reference.path).resolve().is_relative_to(input_dir.resolve()):
-                raise ValueError(f"{references_path}: reference {reference.id!r} exposes its payload in input/")
-    return GenerationSplit(directory, requests, references)
-
-
 class ConditionalGenerationTask(MLTask):
     name = "conditional_generation"
     uses_request_manifests = True
@@ -134,7 +104,10 @@ class ConditionalGenerationTask(MLTask):
     def prepare_metadata(self, metadata: dict) -> dict:
         if not isinstance(metadata, dict):
             raise ValueError("task_metadata must be a JSON object")
-        self.get_scorer(metadata)
+        scorer = self.get_scorer(metadata)
+        validate_output_requirements(metadata)
+        if scorer is GENERATION_SCORERS["exact_match"] and "output_format" in metadata:
+            raise ValueError("exact_match requires inline JSON predictions and cannot use output_format")
         return {**metadata, "output_count": output_count(metadata.get("output_count", 1))}
 
     def validate_split(self, directory: Path, metadata: dict) -> GenerationSplit:
@@ -150,6 +123,7 @@ class ConditionalGenerationTask(MLTask):
             requests = read_generation_requests(input_dir)
         predictions = read_manifest(predictions_path)
         validate_output_counts(requests, predictions, metadata.get("output_count", 1))
+        validate_payloads(predictions.values(), predictions_path.parent, metadata)
         return predictions
 
     def score_artifacts(self, split_dir: Path, predictions_path: Path, metadata: dict) -> dict[str, float]:
@@ -167,12 +141,14 @@ class ConditionalGenerationTask(MLTask):
         )
 
     def inference_output_description(self, metadata: dict) -> str:
+        constraints = {key: value for key, value in metadata.items() if key.startswith("output_") and key != "output_count"}
         return (
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
             "Read request IDs from input/requests.jsonl and honor each request's output_count, "
             f"using {metadata.get('output_count', 1)} as the default. Store each generated sample "
             "as an inline value or a relative path from the output manifest, with optional record_key. "
             "Keep files for this manifest in a dedicated subdirectory named after the output stem."
+            + (f" Follow these output constraints: {constraints}." if constraints else "")
         )
 
     def validate_collection_classes(self, classes: list[str] | None) -> None:

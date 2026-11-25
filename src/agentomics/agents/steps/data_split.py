@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import json
 import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import cast
@@ -16,9 +17,13 @@ from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutpu
 from agentomics.runtime.filesystem import (
     chown_tree_to_root,
     create_absolute_symlink,
+    remove_path,
     rewrite_symlinks_to_absolute,
     validate_symlinks_targets_in,
 )
+from agentomics.datasets.generation_split import write_generation_split
+
+_REQUEST_SELECTION = "request_ids.json"
 from agentomics.utils.ml_tasks import get_task
 from agentomics.runtime.read_write_utils import (
     get_archived_iterations,
@@ -143,6 +148,52 @@ class DataSplitStep(AgentomicsAgenticStep):
             return [Path(result.mini_train_path)]
         return split_paths
 
+    def _generation_split_ids(self, task, result: DataSplitOutput) -> tuple[set[str], set[str], set[str]]:
+        paths = (Path(result.train_path), Path(result.val_path), Path(result.mini_train_path))
+        generated = set(self._get_generated_split_paths(result))
+        if not generated:
+            train, val, mini = (set(task.validate_split(path, self.config.task_metadata).requests) for path in paths)
+            return train, val, mini
+
+        step_dir = self.config.current_step_dir.resolve()
+        source_train = self.config.dataset_dir / TRAIN_SPLIT
+        source_val = self.config.dataset_dir / VALIDATION_SPLIT
+        split_ids = []
+        for index, path in enumerate(paths):
+            if path not in generated:
+                source_path = source_train if index == 0 else source_val
+                if path.resolve() != source_path.resolve():
+                    raise ValueError(f"Use the provided split {source_path}")
+                split_ids.append(set(task.validate_split(path, self.config.task_metadata).requests))
+                continue
+            selection = path / _REQUEST_SELECTION
+            if path.is_symlink() or path.parent.resolve() != step_dir or selection.is_symlink():
+                raise ValueError(f"Write {selection.name} directly in {step_dir}/{path.name}/")
+            ids = json.loads(selection.read_text(encoding="utf-8"))
+            if not isinstance(ids, list) or not ids or any(not isinstance(item, str) for item in ids):
+                raise ValueError(f"{selection}: expected a nonempty JSON array of request IDs")
+            if len(ids) != len(set(ids)):
+                raise ValueError(f"{selection}: request IDs must be unique")
+            split_ids.append(set(ids))
+        train_ids, val_ids, mini_ids = split_ids
+        if not self._is_mini_train_only():
+            all_ids = set(task.validate_split(source_train, self.config.task_metadata).requests)
+            if train_ids | val_ids != all_ids:
+                raise ValueError("Train and validation selections must partition the original requests")
+        return train_ids, val_ids, mini_ids
+
+    def _materialize_generation_splits(self, task, selections: dict[Path, set[str]]) -> None:
+        if not selections:
+            return
+        source = task.validate_split(self.config.dataset_dir / TRAIN_SPLIT, self.config.task_metadata)
+        with tempfile.TemporaryDirectory(dir=self.config.current_step_dir) as temporary_dir:
+            staging = Path(temporary_dir)
+            for path, ids in selections.items():
+                write_generation_split(source, ids, staging / path.name)
+            for path in selections:
+                remove_path(path)
+                (staging / path.name).rename(path)
+
     def step_validators(self) -> list[Callable]:
         async def validate_split_dataset(ctx: RunContext[dict], result: AgenticStepOutput) -> AgenticStepOutput:
             result = cast(DataSplitOutput, result)
@@ -158,13 +209,7 @@ class DataSplitStep(AgentomicsAgenticStep):
             task = get_task(self.config.task_type)
             try:
                 if task.uses_request_manifests:
-                    train, val, mini_train = (
-                        task.validate_split(path, self.config.task_metadata)
-                        for path in (train_path, val_path, mini_train_path)
-                    )
-                    train_ids, val_ids, mini_train_ids = (
-                        set(split.requests) for split in (train, val, mini_train)
-                    )
+                    train_ids, val_ids, mini_train_ids = self._generation_split_ids(task, result)
                 else:
                     validate_splits(
                         {TRAIN_SPLIT: train_path, VALIDATION_SPLIT: val_path, MINI_TRAIN_SPLIT: mini_train_path},
@@ -205,13 +250,14 @@ class DataSplitStep(AgentomicsAgenticStep):
             if train_path.parent != val_path.parent or train_path.parent != mini_train_path.parent:
                 raise ModelRetry("Train, validation, and mini_train split folders must be in the same directory.")
             generated_split_paths = self._get_generated_split_paths(result)
-            for split_path in generated_split_paths:
-                if task.uses_request_manifests:
-                    try:
-                        validate_symlinks_targets_in(split_path, split_path)
-                    except ValueError as exc:
-                        raise ModelRetry(str(exc)) from exc
-                else:
+            if task.uses_request_manifests:
+                ids_by_name = {TRAIN_SPLIT: train_ids, VALIDATION_SPLIT: val_ids, MINI_TRAIN_SPLIT: mini_train_ids}
+                try:
+                    self._materialize_generation_splits(task, {path: ids_by_name[path.name] for path in generated_split_paths})
+                except (ValueError, OSError) as exc:
+                    raise ModelRetry(str(exc)) from exc
+            else:
+                for split_path in generated_split_paths:
                     self.validate_generated_split(split_path, self.config.dataset_dir)
             if not generated_split_paths:
                 result.split_version = int(train_path.parent.name.removeprefix("split_"))
@@ -319,10 +365,8 @@ class DataSplitStep(AgentomicsAgenticStep):
         return f"""
         {selection}
         Write newly generated split folders in {current_step_dir}.
-        Each split has input/requests.jsonl and may have references.jsonl alongside input/.
-        Preserve original IDs, request contents, and all reference samples for selected requests.
-        Put request payloads in their split's input/ and keep reference payloads outside input/.
-        Use only local paths. Subset shared files by the selected record keys for each split.
+        For each new split, write {_REQUEST_SELECTION} in its folder as a JSON array of existing request IDs.
+        Read request IDs from input/requests.jsonl. Agentomics writes the final manifests and payload files.
         """
 
     def on_iteration_start(self, iteration: int) -> None:

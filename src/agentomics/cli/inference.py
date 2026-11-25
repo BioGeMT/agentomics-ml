@@ -16,7 +16,7 @@ from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.runtime.read_write_utils import load_config_from_run_dir
 from agentomics.utils.config import Config
 from agentomics.utils.ml_tasks import get_task
-from agentomics.utils.ml_tasks.conditional_generation import read_generation_requests, read_generation_split
+from agentomics.datasets.generation_split import read_generation_requests, read_generation_split
 
 def build_parser() -> argparse.ArgumentParser:
     parser = create_parser(
