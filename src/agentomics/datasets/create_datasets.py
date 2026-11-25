@@ -1,4 +1,5 @@
 from pathlib import Path
+import csv
 import gzip
 import json
 import os
@@ -16,12 +17,20 @@ from agentomics.datasets.data_contract import (
     METADATA_FILE_NAME,
     TEST_SPLIT_PREFIX,
     TRAIN_SPLIT,
+    VALIDATION_SPLIT,
+)
+from agentomics.datasets.generation_manifest import (
+    REFERENCES_FILE_NAME,
+    REQUESTS_FILE_NAME,
+    ManifestRecord,
+    write_manifest,
 )
 from agentomics.runtime.filesystem import write_atomically
 
 REPO_PATH = Path.cwd()
 FREE_SPOKEN_DIGIT_DATASET_VERSION = "v1.0.10"
 MIRBENCH_ZENODO_RECORD_ID = "20540907"
+COGS_REVISION = "165a7b669eade971fa47bf568a2e51925360fed8"
 
 MIRBENCH_DATASETS = {
     "AGO2_CLASH_Hejret2023": {
@@ -51,9 +60,12 @@ def _reset_dataset_dir(dataset_name: str) -> Path:
     local_dset_path.mkdir(parents=True)
     return local_dset_path
 
-def _write_metadata(dataset_dir: Path, task_type: str) -> None:
+def _write_metadata(dataset_dir: Path, task_type: str, task_metadata: dict | None = None) -> None:
+    metadata = {"task_type": task_type}
+    if task_metadata is not None:
+        metadata["task_metadata"] = task_metadata
     (dataset_dir / METADATA_FILE_NAME).write_text(
-        json.dumps({"task_type": task_type}, indent=4),
+        json.dumps(metadata, indent=4),
         encoding="utf-8",
     )
 
@@ -291,10 +303,48 @@ def generate_spoken_digits_files(_dataset_name: str = "spoken_digits") -> None:
         "are held out for test, while indices 5 through 49 are used for training.",
     )
 
+def generate_cogs_files(dataset_name: str = "cogs") -> None:
+    source = f"https://raw.githubusercontent.com/najoungkim/COGS/{COGS_REVISION}/data"
+    splits = {}
+    for split, name in ((TRAIN_SPLIT, "train"), (VALIDATION_SPLIT, "dev"), (TEST_SPLIT_PREFIX, "test")):
+        with urllib.request.urlopen(f"{source}/{name}.tsv", timeout=60) as response:
+            rows = csv.reader(response.read().decode("utf-8").splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
+            splits[split] = [(sentence, form) for sentence, form, _ in rows]
+        if not splits[split]:
+            raise ValueError(f"COGS {name}.tsv contains no samples")
+
+    dataset_dir = _reset_dataset_dir(dataset_name)
+    for split, rows in splits.items():
+        input_dir = _make_split_dirs(dataset_dir, split)
+        requests, references = [], []
+        for index, (sentence, form) in enumerate(rows):
+            request_id = f"{split}-{index}"
+            requests.append(ManifestRecord(id=request_id, value=sentence))
+            references.append(ManifestRecord(id=f"{request_id}-reference", request_id=request_id, value=form))
+        write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
+        write_manifest(input_dir.parent / REFERENCES_FILE_NAME, references)
+
+    _write_metadata(dataset_dir, "conditional_generation", {
+        "scorer": "exact_match",
+        "output_schema": {"type": "string"},
+    })
+    _write_description(
+        dataset_dir,
+        "# COGS semantic parsing\n\n"
+        "Generate the COGS logical form for each input English sentence. "
+        "Inputs and references are inline strings. Produce one logical form per request. "
+        "Exact match compares the full logical form, including spaces and punctuation.\n\n"
+        "This example uses the official train, development, and in-distribution test splits "
+        "from [Kim and Linzen, 2020](https://aclanthology.org/2020.emnlp-main.731/). "
+        f"[Upstream data and MIT license](https://github.com/najoungkim/COGS/tree/{COGS_REVISION}).\n",
+    )
+
+
 DATASET_GENERATORS = {
     **{dataset_name: generate_genomic_benchmarks_files for dataset_name in GENOMIC_BENCHMARKS_DATASETS},
     **{dataset_name: generate_mirbench_files for dataset_name in MIRBENCH_DATASETS},
     "breast_cancer": generate_breast_cancer_files,
+    "cogs": generate_cogs_files,
     "digits_images": generate_digits_images_files,
     "spoken_digits": generate_spoken_digits_files,
 }

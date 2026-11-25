@@ -8,7 +8,9 @@ from unittest.mock import patch
 from agentomics.cli.inference import _run_generation_in_docker
 from agentomics.datasets.dataset_preparation import check_dataset
 from agentomics.runtime.evaluate_result import get_metrics
+from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks import get_task, resolve_val_metric
+from agentomics.utils.ml_tasks.conditional_generation import GENERATION_SCORERS, GenerationScorer
 
 
 def write_manifest(path, records):
@@ -79,3 +81,24 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         self.assertIn(f"type=bind,src={split}/input,dst=/inference-input/input,readonly", model["mounts"])
         self.assertFalse(any(f"src={split}," in mount for mount in model["mounts"]))
         self.assertIn(f"type=bind,src={split},dst=/evaluation-split,readonly", evaluation["mounts"])
+
+    def test_registered_scorer_can_evaluate_without_references(self):
+        split = self.root / "test"
+        write_manifest(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
+        predictions = self.root / "predictions.jsonl"
+        write_manifest(predictions, [{"id": "p", "request_id": "a", "value": "answer"}])
+
+        def score(batch, path, samples, metadata):
+            self.assertIsNone(batch.references)
+            self.assertEqual(path, predictions)
+            self.assertEqual(set(samples), {"p"})
+            return {"SCORE": 0.5}
+
+        def validate(batch):
+            self.assertEqual(set(batch.requests), {"a"})
+
+        scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, validate)
+        metadata = {"scorer": "example"}
+        with patch.dict(GENERATION_SCORERS, {"example": scorer}):
+            self.assertEqual(resolve_val_metric(self.task.name, task_metadata=metadata), "SCORE")
+            self.assertEqual(self.task.score_artifacts(split, predictions, metadata), {"SCORE": 0.5})
