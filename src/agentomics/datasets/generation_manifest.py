@@ -18,6 +18,7 @@ class ManifestRecord:
     path: Path | None
     record_key: str | None
     output_count: int | None
+    format: str | None
 
 
 def output_count(value: object) -> int:
@@ -50,7 +51,7 @@ def _reject_constant(value: str) -> None:
 def _parse_record(raw: dict, root: Path, *, requests: bool) -> ManifestRecord:
     if not isinstance(raw, dict):
         raise ValueError("expected a JSON object")
-    fields = {"id", "value", "path", "record_key"}
+    fields = {"id", "value", "path", "record_key", "format"}
     fields.update({"output_count"} if requests else {"request_id"})
     extra = raw.keys() - fields
     if extra:
@@ -59,8 +60,9 @@ def _parse_record(raw: dict, root: Path, *, requests: bool) -> ManifestRecord:
         raise ValueError("expected exactly one of value or path")
     path = _local_file(raw, root) if "path" in raw else None
     record_key = _required_string(raw, "record_key") if "record_key" in raw else None
-    if record_key is not None and path is None:
-        raise ValueError("record_key requires a payload path")
+    file_format = _required_string(raw, "format") if "format" in raw else None
+    if path is None and (record_key is not None or file_format is not None):
+        raise ValueError("record_key and format require a payload path")
     return ManifestRecord(
         id=_required_string(raw, "id"),
         request_id=None if requests else _required_string(raw, "request_id"),
@@ -68,6 +70,7 @@ def _parse_record(raw: dict, root: Path, *, requests: bool) -> ManifestRecord:
         path=path,
         record_key=record_key,
         output_count=output_count(raw["output_count"]) if "output_count" in raw else None,
+        format=file_format,
     )
 
 
@@ -80,6 +83,8 @@ def read_manifest(path: Path, *, requests: bool = False) -> dict[str, ManifestRe
             try:
                 raw = json.loads(line, parse_constant=_reject_constant)
                 record = _parse_record(raw, root, requests=requests)
+                if record.path is not None and (root / record.path).resolve() == path.resolve():
+                    raise ValueError("payload path cannot point to its own manifest")
                 if record.id in records:
                     raise ValueError(f"duplicate id {record.id!r}")
                 records[record.id] = record
@@ -88,6 +93,21 @@ def read_manifest(path: Path, *, requests: bool = False) -> dict[str, ManifestRe
     if requests and not records:
         raise ValueError(f"{path}: at least one request is required")
     return records
+
+
+def write_manifest(path: Path, records: list[ManifestRecord]) -> None:
+    with path.open("w", encoding="utf-8") as stream:
+        for record in records:
+            row = {"id": record.id}
+            if record.path is None:
+                row["value"] = record.value
+            else:
+                row["path"] = record.path.as_posix()
+            for key in ("request_id", "record_key", "output_count", "format"):
+                value = getattr(record, key)
+                if value is not None:
+                    row[key] = value
+            stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
 
 
 def validate_request_links(

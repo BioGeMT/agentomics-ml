@@ -33,10 +33,11 @@ from agentomics.datasets.datasets_interactive import (
     select_positive_class,
     select_task_type,
 )
+from agentomics.datasets.generation_split import write_generation_split
 from agentomics.datasets.label_processing import (
     load_split_label_dfs,
 )
-from agentomics.runtime.filesystem import create_absolute_symlink, find_symlinks_in_dir
+from agentomics.runtime.filesystem import create_absolute_symlink, find_symlinks_in_dir, remove_path
 from agentomics.utils.ml_tasks import MLTask, get_task
 from agentomics.utils.ml_tasks.conditional_generation import ConditionalGenerationTask
 
@@ -88,8 +89,14 @@ def _prepare_generation_splits(
         if overlaps:
             raise ValueError(f"Train and validation requests have overlapping IDs: {sorted(overlaps)[:10]}")
     destination_dir.mkdir(parents=True, exist_ok=True)
-    for name, path in source_splits.items():
-        shutil.copytree(path, destination_dir / name, dirs_exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination_dir) as temporary_dir:
+        staged = Path(temporary_dir)
+        for name, split in splits.items():
+            write_generation_split(split, set(split.requests), staged / name)
+        for name in splits:
+            destination = destination_dir / name
+            remove_path(destination)
+            (staged / name).rename(destination)
     return {f"{name}_rows": len(split.requests) for name, split in splits.items()}
 
 def prepare_dataset(
