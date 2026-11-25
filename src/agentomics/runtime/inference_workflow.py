@@ -64,6 +64,11 @@ def _compute_metrics(
 def _run_single_inference(arguments: Namespace) -> None:
     config = load_config_from_run_dir_and_reroot(arguments.agent_dir / Config.RUN_DIRNAME)
     task = get_task(config.task_type)
+    if task.uses_request_manifests:
+        if arguments.output.is_dir():
+            raise IsADirectoryError(arguments.output)
+        arguments.output.unlink(missing_ok=True)
+        arguments.output.with_suffix(".metrics.json").unlink(missing_ok=True)
     iteration_root = resolve_iteration_root(arguments.agent_dir, arguments.iteration_dir)
     inference_script = iteration_root / "model_inference" / "inference.py"
     if not inference_script.is_file():
@@ -95,10 +100,6 @@ def _run_single_inference(arguments: Namespace) -> None:
             environment["CUDA_VISIBLE_DEVICES"] = ""
 
         print("Running inference")
-        if task.uses_request_manifests:
-            if arguments.output.is_dir():
-                raise IsADirectoryError(arguments.output)
-            remove_path(arguments.output)
         run_inference_script(
             env_path=environment_path,
             script_path=inference_script,
@@ -114,7 +115,19 @@ def _run_single_inference(arguments: Namespace) -> None:
                 f"Inference completed without creating the prediction output: {arguments.output}"
             )
         if task.uses_request_manifests:
-            task.read_predictions(input_split / INPUT_DIR_NAME, arguments.output, config.task_metadata)
+            predictions = task.read_predictions(input_split / INPUT_DIR_NAME, arguments.output, config.task_metadata)
+            output_directory = arguments.output.parent
+            payload_paths = set()
+            for record in predictions.values():
+                if record.path is not None:
+                    payload = output_directory / record.path
+                    payload_paths.add(payload)
+                    for parent in payload.parents:
+                        if parent == output_directory:
+                            break
+                        payload_paths.add(parent)
+            for path in payload_paths:
+                restore_host_ownership(path, recursive=False)
         print("Inference done")
         metrics_path = _compute_metrics(
             arguments.agent_dir, input_split, arguments.output, arguments.wandb_prefix, task.reference_filename,
@@ -143,24 +156,26 @@ def _run_all_iterations(arguments: Namespace) -> None:
 
     print(f"Evaluating {len(iteration_directories)} archived iteration(s) on {arguments.input_path}")
     config = load_config_from_run_dir_and_reroot(run_directory)
-    prediction_filename = get_task(config.task_type).prediction_filename
+    task = get_task(config.task_type)
     successful_iterations = 0
     failed_iterations = 0
     for iteration_directory in iteration_directories:
         iteration_name = iteration_directory.name
         print(f"=== {iteration_name} ===")
+        iteration_arguments = Namespace(**vars(arguments))
+        iteration_arguments.iteration_dir = Path(Config.RUN_DIRNAME) / iteration_name
+        iteration_arguments.output = arguments.output.parent / f"{iteration_name}_{task.prediction_filename}"
         try:
-            iteration_arguments = Namespace(**vars(arguments))
-            iteration_arguments.iteration_dir = Path(Config.RUN_DIRNAME) / iteration_name
-            iteration_arguments.output = arguments.output.parent / f"{iteration_name}_{prediction_filename}"
             _run_single_inference(iteration_arguments)
             successful_iterations += 1
         except Exception as error:
+            if task.uses_request_manifests and iteration_arguments.output.is_file():
+                remove_path(iteration_arguments.output)
             failed_iterations += 1
             print(f"Warning: Inference failed for {iteration_name}; continuing: {error}", file=sys.stderr)
     print(
         f"All iterations done: {successful_iterations} succeeded, {failed_iterations} failed. "
-        f"Predictions written to {arguments.output.parent}/<iteration>_{prediction_filename}"
+        f"Predictions written to {arguments.output.parent}/<iteration>_{task.prediction_filename}"
     )
     if successful_iterations == 0:
         raise RuntimeError("Inference failed for every archived iteration")

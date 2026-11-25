@@ -13,11 +13,12 @@ from agentomics.cli.run_arguments import add_run_arguments
 from agentomics.run_agent_interactive import run_agent_interactive
 from agentomics.run_logging.wandb_setup import resume_wandb_run
 from agentomics.runtime.filesystem import restore_host_ownership
-from agentomics.runtime.read_write_utils import load_config
+from agentomics.runtime.read_write_utils import load_config, load_config_from_run_dir
 from agentomics.runtime.setup_fork import fork_run
 from agentomics.utils.agent_id import create_agent_id
 from agentomics.utils.api_keys import create_new_api_key, delete_api_key, get_api_key_usage
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 from agentomics.utils.providers.codex_auth import prepare_codex_credentials
 
 
@@ -130,11 +131,13 @@ def _execute_workflow(
     run_succeeded = snapshot_metadata.is_file()
 
     if run_succeeded:
+        config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME, missing_ok=True)
+        prediction_filename = get_task(config.task_type).prediction_filename if config else "predictions.csv"
         print(f"Run finished. Files can be found in {workspace_directory}")
         print(
             "To run inference, use: "
             f"agentomics-inference --agent-dir {workspace_directory} "
-            "--input <input> --output <predictions.csv>"
+            f"--input <input> --output {prediction_filename}"
         )
     else:
         print(

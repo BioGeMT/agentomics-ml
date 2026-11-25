@@ -8,7 +8,9 @@ from pathlib import Path
 
 from agentomics.runtime.filesystem import restore_host_ownership
 from agentomics.runtime.iteration_reports import write_exported_run_reports
+from agentomics.runtime.read_write_utils import load_config_from_run_dir
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 
 
 def _write_outputs_readme(workspace_directory: Path, agent_id: str) -> None:
@@ -22,6 +24,8 @@ def _write_outputs_readme(workspace_directory: Path, agent_id: str) -> None:
     if metadata_path.is_file():
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         best_iteration = str(metadata.get("iteration", best_iteration))
+    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME, missing_ok=True)
+    prediction_filename = get_task(config.task_type).prediction_filename if config else "predictions.csv"
 
     content = f"""# Agentomics Run
 
@@ -37,7 +41,7 @@ def _write_outputs_readme(workspace_directory: Path, agent_id: str) -> None:
 ## Inference
 
 ```bash
-agentomics-inference --agent-dir {workspace_directory} --input <input> --output <predictions.csv>
+agentomics-inference --agent-dir {workspace_directory} --input <input> --output {prediction_filename}
 ```
 """
     (workspace_directory / "README.md").write_text(content, encoding="utf-8")
