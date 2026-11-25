@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 
 from agentomics.cli.docker_utils import (
     build_development_image,
+    build_public_dataset_entry_mounts,
     create_parser,
     docker_environment_arguments,
     run_python_in_docker,
@@ -36,15 +37,6 @@ CONTAINER_CODEX_DIRECTORY = PurePosixPath("/mnt/codex-host")
 CONTAINER_DATASETS_DIRECTORY = PurePosixPath("/datasets")
 CONTAINER_FORK_SOURCE_DIRECTORY = PurePosixPath("/fork-source")
 CONTAINER_WORKSPACE_DIRECTORY = PurePosixPath("/workspace")
-PUBLIC_DATASET_ENTRY_NAMES = (
-    "train",
-    "train.csv",
-    "validation",
-    "validation.csv",
-    "supplementary",
-    "metadata.json",
-    "dataset_description.md",
-)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -174,19 +166,9 @@ def build_dataset_mounts(
     if dataset_directory is None:
         return mounts
 
-    for entry_name in PUBLIC_DATASET_ENTRY_NAMES:
-        source_entry = dataset_directory / entry_name
-        if not source_entry.exists():
-            continue
-        if source_entry.is_symlink():
-            raise ValueError(
-                f"Dataset entries may not be symlinks: {source_entry}"
-            )
-        mounts.append(
-            f"type=bind,src={source_entry.resolve()},"
-            f"dst={CONTAINER_DATASETS_DIRECTORY / dataset_directory.name / entry_name},"
-            "readonly"
-        )
+    mounts.extend(build_public_dataset_entry_mounts(
+        dataset_directory, CONTAINER_DATASETS_DIRECTORY / dataset_directory.name,
+    ))
     return mounts
 
 

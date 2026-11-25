@@ -38,6 +38,10 @@ class ScriptedProvider(Provider):
             )
 
             build_step_response = build_workflow_failure_step_response
+        elif config.task_type == "conditional_generation":
+            from tests.support.scripted_generation import build_generation_step_response
+
+            build_step_response = build_generation_step_response
 
         # FunctionModel invokes this callback for each model request. The selected
         # builder supplies that workflow step's tool calls and structured output.

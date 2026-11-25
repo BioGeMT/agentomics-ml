@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from agentomics.cli.docker_utils import (
     build_development_image,
+    build_public_dataset_entry_mounts,
     create_parser,
     run_python_in_docker,
 )
@@ -59,7 +60,8 @@ def _run_in_docker(arguments: argparse.Namespace) -> None:
         cpu_only=arguments.cpu_only,
         mounts=[
             f"type=bind,src={arguments.agent_dir},dst=/agent",
-            f"type=bind,src={arguments.dataset_dir},dst=/training-data,readonly",
+            "type=tmpfs,dst=/training-data",
+            *build_public_dataset_entry_mounts(arguments.dataset_dir, PurePosixPath("/training-data")),
             f"type=bind,src={arguments.artifacts_dir.parent},dst=/training-output",
         ],
         python_arguments=python_arguments,

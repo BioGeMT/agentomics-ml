@@ -13,12 +13,12 @@ PREDICTIONS_FILE_NAME = "predictions.jsonl"
 @dataclass(frozen=True)
 class ManifestRecord:
     id: str
-    request_id: str | None
-    value: object
-    path: Path | None
-    record_key: str | None
-    output_count: int | None
-    format: str | None
+    request_id: str | None = None
+    value: object = None
+    path: Path | None = None
+    record_key: str | None = None
+    output_count: int | None = None
+    format: str | None = None
 
 
 def output_count(value: object) -> int:
