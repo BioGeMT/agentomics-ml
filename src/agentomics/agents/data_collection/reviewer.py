@@ -15,6 +15,7 @@ from agentomics.runtime.collected_data_directory import (
     dump_manifest,
     get_manifest_size_bytes,
     load_manifest,
+    get_timestamped_trace_path,
 )
 from agentomics.utils.data_module_config import DataModuleConfig
 
@@ -44,6 +45,7 @@ async def review_collected_data(
         user_prompt=_get_reviewer_prompt(config, spec, summary),
         max_steps=config.max_steps,
         message_history=None,
+        trace_path=get_timestamped_trace_path(config, "review"),
     )
     append_data_collection_review(config, review)
     return review
