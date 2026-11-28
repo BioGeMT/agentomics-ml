@@ -33,7 +33,7 @@ def run_data_collection_workflow(
             reviewer_model_name=reviewer_model_name,
             max_download_gb=spec.max_download_gb,
         )
-        prepare_codex_credentials(CONTAINER_CODEX_DIRECTORY)
+        prepare_codex_credentials(Path(CONTAINER_CODEX_DIRECTORY))
         api_key, provider_name = get_provider_and_api_key(provider_name)
         provider = Provider.create_provider(provider_name, api_key)
         collector_model = provider.create_model(config.collector_model_name, config.use_proxy, config.llm_response_timeout)

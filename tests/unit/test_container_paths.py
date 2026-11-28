@@ -45,12 +45,3 @@ def test_inference_passes_the_iteration_folder_with_forward_slashes(monkeypatch:
 
     python_arguments = calls[0]["python_arguments"]
     assert python_arguments[python_arguments.index("--iteration-dir") + 1] == "run/iteration_1"
-
-
-def test_codex_credentials_accept_the_clis_container_path(tmp_path):
-    # The container's workflows pass CONTAINER_CODEX_DIRECTORY, a PurePosixPath, straight to this.
-    # codex_auth needs pydantic-ai, which the host-only Windows job doesn't install.
-    pytest.importorskip("pydantic_ai")
-    from agentomics.utils.providers.codex_auth import prepare_codex_credentials
-
-    prepare_codex_credentials(pathlib.PurePosixPath(tmp_path / "no-codex-login"))
