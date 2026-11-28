@@ -32,8 +32,8 @@ def read_public_files(dataset_source):
     }
 
 
-# The agent's own step traces: they record what the agent itself said and saw, so they can't hold
-# held-out data, but they do repeat this check's own command, which names the held-out prefix.
+# Agent traces repeat this check's own command, which names the held-out prefix. Any held-out file the
+# agent could read is found at its own path, so the traces' copies need no check.
 AGENT_TRACES = Path("/workspace/logs/traces")
 
 
