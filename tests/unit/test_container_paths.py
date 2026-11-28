@@ -1,5 +1,4 @@
 import argparse
-import importlib
 import pathlib
 import sys
 
@@ -8,22 +7,26 @@ import pytest
 from agentomics.cli import inference, retrain, run
 
 
-@pytest.fixture
-def run_on_windows(monkeypatch: pytest.MonkeyPatch):
-    """The CLI module as imported on Windows, where pathlib.Path follows Windows path rules."""
-    monkeypatch.setattr(pathlib, "Path", pathlib.PureWindowsPath)
-    yield importlib.reload(run)
-    monkeypatch.undo()
-    importlib.reload(run)
+def test_agent_container_gets_its_paths_with_forward_slashes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+    # Only catches backslashes when run on Windows; the Windows CI job runs it.
+    datasets = tmp_path / "datasets"
+    (datasets / "toy").mkdir(parents=True)
+    (datasets / "toy" / "train.csv").touch()
+    calls: list[dict] = []
+    monkeypatch.setattr(run, "run_python_in_docker", lambda **kwargs: calls.append(kwargs) or 0)
+    monkeypatch.setattr(sys, "argv", [
+        "agentomics-run", "--dataset", "toy", "--model", "gpt", "--cpu-only",
+        "--datasets-dir", str(datasets), "--workspace-dir", str(tmp_path / "workspace"),
+    ])
 
+    run.main()
 
-def test_container_paths_keep_forward_slashes_on_windows(run_on_windows):
-    assert str(run_on_windows.CONTAINER_WORKSPACE_DIRECTORY) == "/workspace"
-    assert str(run_on_windows.CONTAINER_FORK_SOURCE_DIRECTORY) == "/fork-source"
-    assert str(run_on_windows.CONTAINER_CODEX_DIRECTORY) == "/mnt/codex-host"
-    # A dataset entry's mount point, as build_dataset_mounts makes it from a Windows dataset folder.
-    dataset = pathlib.PureWindowsPath(r"C:\Users\me\datasets\toy")
-    assert str(run_on_windows.CONTAINER_DATASETS_DIRECTORY / dataset.name / "train.csv") == "/datasets/toy/train.csv"
+    agent_container = calls[0]
+    python_arguments = agent_container["python_arguments"]
+    assert python_arguments[python_arguments.index("--workspace-dir") + 1] == "/workspace"
+    assert python_arguments[python_arguments.index("--datasets-dir") + 1] == "/datasets"
+    assert any(mount.endswith(",dst=/workspace") for mount in agent_container["mounts"])
+    assert any(",dst=/datasets/toy/train.csv," in mount for mount in agent_container["mounts"])
 
 
 def test_inference_passes_the_iteration_folder_with_forward_slashes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
