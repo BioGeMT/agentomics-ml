@@ -1,10 +1,11 @@
 import argparse
 import importlib
 import pathlib
+import sys
 
 import pytest
 
-from agentomics.cli import inference, run
+from agentomics.cli import inference, retrain, run
 
 
 @pytest.fixture
@@ -44,6 +45,26 @@ def test_inference_passes_the_iteration_folder_with_forward_slashes(tmp_path: pa
     )
 
     inference.run_inference_in_docker(arguments)
+
+    python_arguments = calls[0]["python_arguments"]
+    assert python_arguments[python_arguments.index("--iteration-dir") + 1] == "run/iteration_1"
+
+
+def test_retrain_passes_the_iteration_folder_with_forward_slashes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+    calls: list[dict] = []
+    monkeypatch.setattr(retrain, "run_python_in_docker", lambda **kwargs: calls.append(kwargs) or 0)
+    (tmp_path / "agent").mkdir()
+    (tmp_path / "dataset").mkdir()
+    # On Windows, --iteration-dir parses to a path with backslashes; the Windows CI job catches that case.
+    monkeypatch.setattr(sys, "argv", [
+        "agentomics-retrain",
+        "--agent-dir", str(tmp_path / "agent"),
+        "--dataset-dir", str(tmp_path / "dataset"),
+        "--artifacts-dir", str(tmp_path / "artifacts"),
+        "--iteration-dir", "run/iteration_1",
+    ])
+
+    retrain.main()
 
     python_arguments = calls[0]["python_arguments"]
     assert python_arguments[python_arguments.index("--iteration-dir") + 1] == "run/iteration_1"
