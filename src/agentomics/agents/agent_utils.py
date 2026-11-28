@@ -2,7 +2,6 @@ import traceback
 import datetime
 import string
 import random
-from dataclasses import replace
 from pathlib import Path
 
 from pydantic import TypeAdapter
@@ -58,28 +57,16 @@ _MESSAGE = TypeAdapter(ModelMessage)
 
 
 def _append_to_trace(trace_path: Path, node) -> None:
-    """Appends the message a node made (a request, or a model response) to the trace, one JSON line each.
-
-    Written as each node finishes, so a tool's result is in the trace before the next model call, and
-    the trace survives a crash. Earlier steps' history is not included: only this run's messages.
-    """
+    """Appends the node's request or model response to the trace, one JSON line each."""
     if isinstance(node, ModelRequestNode):
         message = node.request
     elif isinstance(node, CallToolsNode):
-        message = _with_cost(node.model_response)
+        message = node.model_response
     else:
+        # Other nodes add no message
         return
     with trace_path.open("ab") as trace:
         trace.write(_MESSAGE.dump_json(message) + b"\n")
-
-
-def _with_cost(response: ModelResponse) -> ModelResponse:
-    """The response with usage.cost filled in from pydantic-ai's price list, when the model is in it."""
-    try:
-        cost = response.cost().total_price
-    except Exception:
-        return response
-    return replace(response, usage=replace(response.usage, cost=cost))
 
 
 def fabricate_final_result_messages(structured_output, model_name):

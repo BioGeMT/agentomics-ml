@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.usage import RequestUsage
 
 from agentomics.agents.agent_utils import run_agent
 from agentomics.utils.exceptions import AgentRunFailed
@@ -77,19 +78,15 @@ def test_no_trace_is_written_without_a_path(tmp_path: Path, monkeypatch: pytest.
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_priced_models_cost_is_filled_in():
-    from decimal import Decimal
+def test_a_priced_models_responses_carry_their_cost(tmp_path: Path):
+    def respond(messages, info):
+        return ModelResponse(parts=[TextPart("hi")], usage=RequestUsage(input_tokens=1000, output_tokens=500))
 
-    from pydantic_ai.usage import RequestUsage
+    trace_path = tmp_path / "trace.jsonl"
 
-    from agentomics.agents.agent_utils import _with_cost
+    asyncio.run(run_agent(Agent(FunctionModel(respond, model_name="gpt-4o")), "go", max_steps=5, message_history=None, verbose=False, trace_path=trace_path))
 
-    response = ModelResponse(
-        parts=[TextPart("hi")],
-        usage=RequestUsage(input_tokens=1000, output_tokens=500),
-        model_name="gpt-4o",
-        provider_name="openai",
-    )
-
-    assert _with_cost(response).usage.cost == Decimal(str(response.cost().total_price))
-    assert _with_cost(response).usage.cost > 0
+    response = _trace(trace_path)[-1]
+    # The price of this one request from the price list.
+    assert response.usage.cost == response.cost().total_price
+    assert response.usage.cost > 0
