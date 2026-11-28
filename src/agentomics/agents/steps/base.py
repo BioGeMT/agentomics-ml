@@ -338,7 +338,11 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
 
     @property
     def trace_path(self) -> Path:
-        return self.config.trace_path(load_current_iteration_index(self.config), self.step_id)
+        return self.config.traces_dir(load_current_iteration_index(self.config)) / f"{self.step_id}.jsonl"
+
+    @property
+    def lessons_trace_path(self) -> Path:
+        return self.config.traces_dir(load_current_iteration_index(self.config)) / f"{self.step_id}.lessons.jsonl"
 
     def setup_trace_file(self) -> None:
         self.trace_path.parent.mkdir(parents=True, exist_ok=True)
@@ -354,6 +358,7 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
             iteration=load_current_iteration_index(self.config),
             step_id=self.step_id,
             messages=self._step_messages,
+            trace_path=self.lessons_trace_path,
             error=error,
         )
 

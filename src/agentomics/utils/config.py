@@ -185,9 +185,8 @@ class Config:
     def iteration_dir(self, iteration: int) -> Path:
         return self.run_dir / f"{self.ITERATION_DIR_PREFIX}{iteration}"
 
-    def trace_path(self, iteration: int, step_id: str) -> Path:
-        """Context messages in a step, one JSON line per message. The desktop app (ui/server/traces.ts) reads this layout."""
-        return self.logs_dir / "traces" / f"{self.ITERATION_DIR_PREFIX}{iteration}" / f"{step_id}.jsonl"
+    def traces_dir(self, iteration: int) -> Path:
+        return self.logs_dir / "traces" / f"{self.ITERATION_DIR_PREFIX}{iteration}"
 
     def print_summary(self) -> None:
         print("=== AGENTOMICS CONFIGURATION ===")
