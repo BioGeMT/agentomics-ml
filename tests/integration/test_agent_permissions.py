@@ -76,7 +76,6 @@ def test_agent_cannot_modify_its_trace(
     monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", True)
     agent = Agent(FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart("done")])))
     trace_path = initialized_run_config.traces_dir(0) / "data_exploration.jsonl"
-    trace_path.parent.mkdir(parents=True)
     asyncio.run(run_agent(agent, "go", max_steps=5, message_history=None, verbose=False, trace_path=trace_path))
     trace_before = trace_path.read_bytes()
 

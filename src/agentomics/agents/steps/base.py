@@ -210,13 +210,13 @@ class AgenticStepMixin(ABC):
         model_settings: ModelSettings,
         max_steps: int,
         max_tool_retries: int,
+        trace_path: Path,
         max_validation_retries: int = 1,
         tools: list | None = None,
         capabilities: list | None = None,
         message_history: list[ModelMessage] | None = None,
         system_prompt: str | None = None,
         instructions: str | None = None,
-        trace_path: Path | None = None,
     ) -> AgenticStepOutput:
         if system_prompt and message_history:
             raise ValueError("system_prompt is ignored when message_history is non-empty. Set it to None and ensure your message_history contains it, or use instructions.")
@@ -334,7 +334,6 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
     def on_step_start(self) -> None:
         super().on_step_start()
         self.setup_injected_scripts()
-        self.setup_trace_file()
 
     @property
     def trace_path(self) -> Path:
@@ -343,12 +342,6 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
     @property
     def lessons_trace_path(self) -> Path:
         return self.config.traces_dir(load_current_iteration_index(self.config)) / f"{self.step_id}.lessons.jsonl"
-
-    def setup_trace_file(self) -> None:
-        self.trace_path.parent.mkdir(parents=True, exist_ok=True)
-        # exist_ok=False: fail instead of accidentally deleting an existing trace, and
-        # to keep the assumption that each step starts from an empty trace.
-        self.trace_path.touch(exist_ok=False)
 
     async def on_step_end(self, error: StepFailed | None = None) -> None:
         await super().on_step_end(error)

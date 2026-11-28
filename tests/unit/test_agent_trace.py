@@ -70,12 +70,14 @@ def test_trace_keeps_what_happened_before_a_failure(tmp_path: Path):
     assert _part_kinds(_trace(trace_path)) == [["user-prompt"], ["tool-call"], ["tool-return"]]
 
 
-def test_no_trace_is_written_without_a_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.chdir(tmp_path)
+def test_an_existing_trace_is_not_overwritten(tmp_path: Path):
+    trace_path = tmp_path / "trace.jsonl"
+    trace_path.write_text("an existing trace\n", encoding="utf-8")
 
-    asyncio.run(run_agent(_scripted_agent(), "go", max_steps=5, message_history=None, verbose=False))
+    with pytest.raises(FileExistsError):
+        asyncio.run(run_agent(_scripted_agent(), "go", max_steps=5, message_history=None, verbose=False, trace_path=trace_path))
 
-    assert list(tmp_path.iterdir()) == []
+    assert trace_path.read_text(encoding="utf-8") == "an existing trace\n"
 
 
 def test_a_priced_models_responses_carry_their_cost(tmp_path: Path):
