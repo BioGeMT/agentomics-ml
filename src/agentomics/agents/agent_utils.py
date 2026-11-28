@@ -22,6 +22,8 @@ import weave
 from agentomics.utils.exceptions import AgentRunFailed
 from agentomics.utils.printing_utils import pretty_print_node
 
+_MESSAGE_ADAPTER = TypeAdapter(ModelMessage)
+
 
 @weave.op(call_display_name=lambda call: f"Agent Step - {call.inputs['output_type'].__name__ if call.inputs.get('output_type', None) else call.inputs['agent']._output_type.__name__}")
 async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_history: list | None, trace_path: Path, output_type = None, verbose: bool = True, deps=None):
@@ -55,8 +57,6 @@ async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_hist
                 exception_trace=trace,
             )
 
-_MESSAGE = TypeAdapter(ModelMessage)
-
 
 def _append_to_trace(trace_path: Path, node) -> None:
     """Appends the node's request or model response to the trace, one JSON line each."""
@@ -68,7 +68,7 @@ def _append_to_trace(trace_path: Path, node) -> None:
         # Other nodes add no message
         return
     with trace_path.open("ab") as trace:
-        trace.write(_MESSAGE.dump_json(message) + b"\n")
+        trace.write(_MESSAGE_ADAPTER.dump_json(message) + b"\n")
 
 
 def fabricate_final_result_messages(structured_output, model_name):
