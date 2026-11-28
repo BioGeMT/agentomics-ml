@@ -106,8 +106,6 @@ class AgenticStepMixin(ABC):
     step_id: str
     output_type: type[AgenticStepOutput]
     output_filename: str
-    # Where run_agent_step records the agent's messages; None records nothing.
-    trace_path: Path | None = None
 
     @property
     @abstractmethod
@@ -218,6 +216,7 @@ class AgenticStepMixin(ABC):
         message_history: list[ModelMessage] | None = None,
         system_prompt: str | None = None,
         instructions: str | None = None,
+        trace_path: Path | None = None,
     ) -> AgenticStepOutput:
         if system_prompt and message_history:
             raise ValueError("system_prompt is ignored when message_history is non-empty. Set it to None and ensure your message_history contains it, or use instructions.")
@@ -242,7 +241,7 @@ class AgenticStepMixin(ABC):
                 max_steps=max_steps,
                 message_history=message_history,
                 deps=deps,
-                trace_path=self.trace_path,
+                trace_path=trace_path,
             )
         except AgentRunFailed as error:
             self._step_messages = error.context_messages
@@ -282,12 +281,6 @@ class AgentomicsStep(RuntimeStep):
     @property
     def archive_dir(self) -> Path:
         return self.config.archived_step_dir(self.step_id)
-
-    @property
-    def trace_path(self) -> Path:
-        """The agent's messages in this step, one JSON line each: logs/traces/iteration_<n>/<step_id>.jsonl."""
-        iteration = load_current_iteration_index(self.config)
-        return self.config.logs_dir / "traces" / f"iteration_{iteration}" / f"{self.step_id}.jsonl"
 
     def should_run(self) -> bool:
         return not (self.archive_dir / self.output_filename).exists()
@@ -401,4 +394,5 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
             max_tool_retries=self.config.max_tool_retries,
             tools=self.tools,
             message_history=self.get_initial_message_history(),
+            trace_path=self.config.trace_path(load_current_iteration_index(self.config), self.step_id),
         )
