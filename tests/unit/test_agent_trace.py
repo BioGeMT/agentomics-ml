@@ -45,7 +45,7 @@ def _part_kinds(messages: list[ModelMessage]) -> list[list[str]]:
 
 
 def test_trace_records_the_runs_messages_as_they_happen(tmp_path: Path):
-    trace_path = tmp_path / "traces" / "iteration_0" / "data_exploration.jsonl"
+    trace_path = tmp_path / "trace.jsonl"
     earlier = [ModelRequest(parts=[UserPromptPart("an earlier step")])]
 
     asyncio.run(run_agent(_scripted_agent(), "go", max_steps=5, message_history=earlier, verbose=False, trace_path=trace_path))
@@ -67,15 +67,6 @@ def test_trace_keeps_what_happened_before_a_failure(tmp_path: Path):
         asyncio.run(run_agent(_scripted_agent(fail_after_tool=True), "go", max_steps=5, message_history=None, verbose=False, trace_path=trace_path))
 
     assert _part_kinds(_trace(trace_path)) == [["user-prompt"], ["tool-call"], ["tool-return"]]
-
-
-def test_a_new_run_starts_a_fresh_trace(tmp_path: Path):
-    trace_path = tmp_path / "trace.jsonl"
-    trace_path.write_text("left over from an earlier attempt\n")
-
-    asyncio.run(run_agent(_scripted_agent(), "go", max_steps=5, message_history=None, verbose=False, trace_path=trace_path))
-
-    assert _part_kinds(_trace(trace_path))[0] == ["user-prompt"]
 
 
 def test_no_trace_is_written_without_a_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

@@ -334,6 +334,17 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
     def on_step_start(self) -> None:
         super().on_step_start()
         self.setup_injected_scripts()
+        self.setup_trace_file()
+
+    @property
+    def trace_path(self) -> Path:
+        return self.config.trace_path(load_current_iteration_index(self.config), self.step_id)
+
+    def setup_trace_file(self) -> None:
+        self.trace_path.parent.mkdir(parents=True, exist_ok=True)
+        # exist_ok=False: fail instead of accidentally deleting an existing trace, and
+        # to keep the assumption that each step starts from an empty trace.
+        self.trace_path.touch(exist_ok=False)
 
     async def on_step_end(self, error: StepFailed | None = None) -> None:
         await super().on_step_end(error)
@@ -394,5 +405,5 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
             max_tool_retries=self.config.max_tool_retries,
             tools=self.tools,
             message_history=self.get_initial_message_history(),
-            trace_path=self.config.trace_path(load_current_iteration_index(self.config), self.step_id),
+            trace_path=self.trace_path,
         )
