@@ -335,6 +335,9 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
         super().on_step_start()
         self.setup_injected_scripts()
 
+    def build_deps(self) -> dict[str, object]:
+        return {"iteration": load_current_iteration_index(self.config), "step_id": self.step_id}
+
     @property
     def trace_path(self) -> Path:
         return self.config.traces_dir(load_current_iteration_index(self.config)) / f"{self.step_id}.jsonl"

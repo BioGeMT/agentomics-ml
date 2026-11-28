@@ -158,7 +158,7 @@ class ModelTrainingStep(AgentomicsAgenticStep):
 
     def build_deps(self) -> dict[str, object]:
         data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
-        return {"mini_train_path": data_split.mini_train_path}
+        return {**super().build_deps(), "mini_train_path": data_split.mini_train_path}
 
     def _validate_training_run(self, train_data_path: str, valid_data_path: str, train_script_path: str, model_file_name: str) -> list[str]:
         run_dir = self.config.current_iteration_dir
