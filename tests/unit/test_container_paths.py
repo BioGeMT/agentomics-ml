@@ -25,14 +25,16 @@ def test_container_paths_keep_forward_slashes_on_windows(run_on_windows):
     assert str(run_on_windows.CONTAINER_DATASETS_DIRECTORY / dataset.name / "train.csv") == "/datasets/toy/train.csv"
 
 
-def test_inference_passes_the_iteration_folder_with_forward_slashes(monkeypatch: pytest.MonkeyPatch):
+def test_inference_passes_the_iteration_folder_with_forward_slashes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
     calls: list[dict] = []
     monkeypatch.setattr(inference, "run_python_in_docker", lambda **kwargs: calls.append(kwargs) or 0)
+    (tmp_path / "agent").mkdir()
+    (tmp_path / "input.csv").touch()
     arguments = argparse.Namespace(
         image="image",
-        agent_dir=pathlib.Path("agent"),
-        input_path=pathlib.Path("input.csv"),
-        output=pathlib.Path("out/predictions.csv"),
+        agent_dir=tmp_path / "agent",
+        input_path=tmp_path / "input.csv",
+        output=tmp_path / "predictions.csv",
         iteration_dir=pathlib.PureWindowsPath(r"run\iteration_1"),
         artifacts_dir=None,
         label_col=None,
@@ -41,7 +43,7 @@ def test_inference_passes_the_iteration_folder_with_forward_slashes(monkeypatch:
         wandb_prefix=None,
     )
 
-    inference._run_inference_with_resolved_paths(arguments)
+    inference.run_inference_in_docker(arguments)
 
     python_arguments = calls[0]["python_arguments"]
     assert python_arguments[python_arguments.index("--iteration-dir") + 1] == "run/iteration_1"

@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -5,43 +6,21 @@ import pytest
 from agentomics.cli import run
 
 
-@pytest.fixture
-def docker_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
-    calls: list[dict] = []
-    monkeypatch.setattr(run, "run_python_in_docker", lambda **kwargs: calls.append(kwargs) or 0)
-    return calls
-
-
-def _label_of(call: dict) -> str:
-    docker_arguments = call["docker_arguments"]
-    return docker_arguments[docker_arguments.index("--label") + 1]
-
-
-def test_agent_container_is_labelled_with_its_workspace_folder(tmp_path: Path, docker_calls: list[dict]):
+def test_every_container_of_a_run_is_labelled_with_its_workspace_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    datasets = tmp_path / "datasets"
+    (datasets / "toy" / "test_holdout").mkdir(parents=True)
     workspace = tmp_path / "toy-20261103-091800"
-    workspace.mkdir()
-    arguments = run.build_parser().parse_args(["--dataset", "toy", "--model", "gpt", "--cpu-only"])
+    docker_arguments: list[list[str]] = []
+    monkeypatch.setattr(run, "run_python_in_docker", lambda **kwargs: docker_arguments.append(kwargs["docker_arguments"]) or 0)
+    monkeypatch.setattr(run, "run_inference_in_docker", lambda arguments, extra_docker_arguments=(): docker_arguments.append(list(extra_docker_arguments)) or 0)
+    monkeypatch.setattr(sys, "argv", [
+        "agentomics-run", "--dataset", "toy", "--model", "gpt", "--cpu-only",
+        "--datasets-dir", str(datasets), "--workspace-dir", str(workspace),
+    ])
 
-    run._run_agent_in_docker(arguments, workspace, "agent-1", dataset_mounts=[])
+    assert run.main() == 0
 
-    assert _label_of(docker_calls[0]) == "agentomics.workspace=toy-20261103-091800"
-
-
-def test_reporting_container_is_labelled_with_its_workspace_folder(tmp_path: Path, docker_calls: list[dict]):
-    workspace = tmp_path / "toy-20261103-091800"
-    workspace.mkdir()
-
-    run._run_reporting_in_docker("image", workspace, "agent-1")
-
-    assert _label_of(docker_calls[0]) == "agentomics.workspace=toy-20261103-091800"
-
-
-def test_test_evaluation_container_is_labelled_with_its_workspace_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    workspace = tmp_path / "toy-20261103-091800"
-    workspace.mkdir()
-    calls: list[tuple] = []
-    monkeypatch.setattr(run, "run_inference_in_docker", lambda arguments, extra_docker_arguments=(): calls.append(extra_docker_arguments) or 0)
-
-    run._run_inference_on_test_input("image", True, workspace, tmp_path / "test")
-
-    assert calls == [("--label", "agentomics.workspace=toy-20261103-091800")]
+    # The agent, the test evaluation and the reporting containers.
+    assert len(docker_arguments) == 3
+    for arguments in docker_arguments:
+        assert arguments[arguments.index("--label") + 1] == "agentomics.workspace=toy-20261103-091800"
