@@ -59,6 +59,23 @@ Agentomics can be run via:
 - a **supported provider API key** such as OpenRouter, OpenAI, Anthropic, or a configured OpenAI-compatible provider
 - **local Ollama models** for offline/private runs
 
+### Agent skills
+
+[agentomics-skill](https://github.com/BioGeMT/agentomics-skill) is a distilled version of the Agentomics workflow as agent skills: your own coding agent follows the same stages and develops the model itself, without Docker or this package.
+
+The skills are instructions, not this program, so nothing is enforced. Generated code runs unsandboxed on your machine; the iteration, time and cost limits are requests the agent may not keep; validators are scripts it is asked to run; its context is not controlled; and the test set is protected only by an instruction not to read it. Use Agentomics itself when you need those guarantees. See [how the skills differ](https://github.com/BioGeMT/agentomics-skill#how-this-differs-from-agentomics-ml).
+
+| Agent | Install |
+| --- | --- |
+| Any (Claude Code, Codex, Cursor, Gemini CLI, Copilot, ...) | `npx skills add BioGeMT/agentomics-skill` |
+| Claude Code | `/plugin install agentomics --marketplace BioGeMT/agentomics-skill` |
+| Codex | `codex plugin marketplace add BioGeMT/agentomics-skill`, then install from `/plugins` |
+| GitHub Copilot CLI | `copilot plugin marketplace add BioGeMT/agentomics-skill`, then `copilot plugin install agentomics@agentomics` |
+| Gemini CLI | `gemini extensions install https://github.com/BioGeMT/agentomics-skill` |
+| Cursor | Settings → Plugins → add from GitHub: `https://github.com/BioGeMT/agentomics-skill` |
+
+Then ask, for example: "Use agentomics to develop a classifier for data/train.csv."
+
 ## Documentation
 
 For more details visit **https://biogemt.github.io/agentomics-ml/**
