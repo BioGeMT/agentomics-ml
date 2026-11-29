@@ -141,7 +141,7 @@ def test_iteration_metrics_return_the_main_validation_metric(metrics, expected):
     assert value == pytest.approx(expected, nan_ok=True)
 
 
-def test_run_metrics_are_logged_to_wandb_under_one_prefix_with_running_totals(monkeypatch):
+def test_run_metrics_are_logged_to_wandb_under_usage_and_iteration_prefixes_with_running_totals(monkeypatch):
     logged = {}
 
     run = SimpleNamespace(summary={})
@@ -161,20 +161,20 @@ def test_run_metrics_are_logged_to_wandb_under_one_prefix_with_running_totals(mo
         )
 
     assert logged[1] == {
-        "run_metrics/input_tokens": 100,
-        "run_metrics/output_tokens": 5,
-        "run_metrics/tool_calls": 4,
-        "run_metrics/cost": 0.5,
-        "run_metrics/duration": 10.0,
-        "run_metrics/failed": 1,
-        "run_metrics/input_tokens_total": 200,
-        "run_metrics/output_tokens_total": 10,
-        "run_metrics/tool_calls_total": 8,
-        "run_metrics/cost_total": 1.0,
-        "run_metrics/duration_total": 20.0,
-        "run_metrics/failed_total": 1,
-        "run_metrics/model_training/input_tokens": 100,
-        "run_metrics/model_training/output_tokens": 5,
-        "run_metrics/model_training/tool_calls": 4,
-        "run_metrics/model_training/cost": 0.5,
+        "usage/input_tokens": 100,
+        "usage/output_tokens": 5,
+        "usage/tool_calls": 4,
+        "usage/cost": 0.5,
+        "usage/duration": 10.0,
+        "iteration/failed": 1,
+        "usage/input_tokens_total": 200,
+        "usage/output_tokens_total": 10,
+        "usage/tool_calls_total": 8,
+        "usage/cost_total": 1.0,
+        "usage/duration_total": 20.0,
+        "iteration/failed_total": 1,
+        "usage/model_training/input_tokens": 100,
+        "usage/model_training/output_tokens": 5,
+        "usage/model_training/tool_calls": 4,
+        "usage/model_training/cost": 0.5,
     }
