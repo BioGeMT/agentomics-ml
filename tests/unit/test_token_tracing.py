@@ -7,17 +7,13 @@ from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RequestUsage
 
-from agentomics.run_logging.token_tracing import enable_token_tracing, token_usage
+from agentomics.run_logging.token_tracing import enable_token_tracing
 
 
 @pytest.fixture
 def token_tracing():
-    token_usage.take()
-    enable_token_tracing()
-    yield token_usage
+    yield enable_token_tracing()
     Agent.instrument_all(False)
-    token_usage.current_step = None
-    token_usage.take()
 
 
 def _answering_model() -> FunctionModel:

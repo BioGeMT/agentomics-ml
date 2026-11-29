@@ -34,10 +34,10 @@ class TokenUsageProcessor(SpanProcessor):
         return usage
 
 
-token_usage = TokenUsageProcessor()
-
-
-def enable_token_tracing() -> None:
+def enable_token_tracing() -> TokenUsageProcessor:
+    """Hook OpenTelemetry into pydantic-ai's native instrumentation to count agent usage."""
+    token_usage = TokenUsageProcessor()
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(token_usage)
     Agent.instrument_all(InstrumentationSettings(tracer_provider=tracer_provider))
+    return token_usage

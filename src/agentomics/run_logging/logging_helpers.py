@@ -7,8 +7,6 @@ from wandb.errors import AuthenticationError, UsageError
 from agentomics.utils.ml_tasks import get_task_to_metrics_names
 from agentomics.utils.config import Config
 
-RUN_METRICS_PREFIX = 'run_metrics'
-
 
 def login_to_wandb(api_key):
     try:
@@ -58,7 +56,7 @@ def log_iteration_metrics(metrics, iteration, task_type, val_metric):
     value = metrics.get(f'validation/{val_metric}', math.nan)
     if not is_wandb_active():
         return value
-    wandb.log({f'{RUN_METRICS_PREFIX}/val_metric': value}, step=iteration)
+    wandb.log({'run_metrics/val_metric': value}, step=iteration)
     return value
 
 def log_run_metrics(iteration, iteration_state, token_usage):
@@ -77,7 +75,7 @@ def log_run_metrics(iteration, iteration_state, token_usage):
         return values
     payload = {}
     for name, value in values.items():
-        key = f'{RUN_METRICS_PREFIX}/{name}'
+        key = f'run_metrics/{name}'
         # per iteration
         payload[key] = value
         # totals

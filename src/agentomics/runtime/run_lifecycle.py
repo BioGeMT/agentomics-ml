@@ -6,7 +6,7 @@ import weave
 
 from agentomics.agents.prompt_builder import build_iteration_base_prompt, get_system_prompt
 from agentomics.run_logging.logging_helpers import log_files, log_iteration_failure, log_run_metrics
-from agentomics.run_logging.token_tracing import enable_token_tracing, token_usage
+from agentomics.run_logging.token_tracing import TokenUsageProcessor, enable_token_tracing
 from agentomics.runtime.best_iteration_snapshot import update_best_iteration_snapshot
 from agentomics.runtime.conda_utils import initialize_shared_environment
 from agentomics.runtime.git_checkpoints import commit_iteration_end
@@ -35,7 +35,7 @@ async def run_agentomics(
     config: Config, default_model: Model, iteration_plan_model: Model, trace_analysis_model: Model, provider: Provider
 ) -> None:
     total_iterations = config.iterations
-    enable_token_tracing()
+    token_usage = enable_token_tracing()
     if "paper_qa" in config.tool_ids and not default_model.profile["supports_image_input"]:
         raise ValueError(
             f"Model {default_model.model_name} must support image input when paper_qa is enabled; "
@@ -57,11 +57,12 @@ async def run_agentomics(
             iteration_plan_model=iteration_plan_model,
             trace_analysis_model=trace_analysis_model,
             provider=provider,
-            tools=tools
+            tools=tools,
+            token_usage=token_usage,
         )
 
 @weave.op(call_display_name=lambda call: f"Iteration: {call.inputs['iteration']}")
-async def _run_iteration(config: Config, iteration: int, default_model: Model, iteration_plan_model: Model, trace_analysis_model: Model, provider: Provider, tools: list[Tool]):
+async def _run_iteration(config: Config, iteration: int, default_model: Model, iteration_plan_model: Model, trace_analysis_model: Model, provider: Provider, tools: list[Tool], token_usage: TokenUsageProcessor):
     prepare_iteration_workspace(config=config, iteration=iteration)
     steps = [
         step_cls(config, default_model, iteration_plan_model, trace_analysis_model, provider, tools)
