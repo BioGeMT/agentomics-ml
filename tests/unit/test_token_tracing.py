@@ -36,7 +36,7 @@ def test_model_calls_are_counted_under_the_step_they_ran_in(token_tracing):
 
     usage = token_tracing.take()
     assert usage["data_exploration"] == Counter(input_tokens=200, output_tokens=14, unpriced_requests=2)
-    assert usage["outside_steps"] == Counter(input_tokens=100, output_tokens=7, unpriced_requests=1)
+    assert usage["unattributed"] == Counter(input_tokens=100, output_tokens=7, unpriced_requests=1)
 
 
 def test_steps_running_at_the_same_time_count_only_their_own_model_calls(token_tracing):

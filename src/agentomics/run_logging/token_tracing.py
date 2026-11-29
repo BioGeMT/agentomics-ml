@@ -28,7 +28,7 @@ class TokenUsageProcessor(SpanProcessor):
 
     def on_end(self, span: ReadableSpan) -> None:
         attributes = span.attributes or {}
-        step_id = attributes.get("agentomics.step_id", "outside_steps")
+        step_id = attributes.get("agentomics.step_id", "unattributed")
         operation = attributes.get("gen_ai.operation.name")
         if operation == "chat":
             self._by_step[step_id]["input_tokens"] += attributes.get("gen_ai.usage.input_tokens", 0)
