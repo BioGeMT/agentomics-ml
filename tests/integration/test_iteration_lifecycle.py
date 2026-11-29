@@ -2,8 +2,10 @@ import math
 from collections import Counter
 from types import SimpleNamespace
 
+import pytest
+
 from agentomics.run_logging import logging_helpers
-from agentomics.run_logging.logging_helpers import log_main_metric, log_run_metrics
+from agentomics.run_logging.logging_helpers import log_iteration_metrics, log_run_metrics
 from agentomics.runtime.read_write_utils import (
     archive_current_iteration,
     get_last_successful_iteration,
@@ -121,14 +123,22 @@ def test_run_metrics_cost_is_unknown_when_any_model_call_had_no_price():
     assert math.isnan(values["cost"])
 
 
-def test_main_metric_is_the_configured_validation_metric():
-    metrics = {"validation/AUROC": 0.91, "validation/ACC": 0.8, "train/AUROC": 0.99}
+@pytest.mark.parametrize(
+    ("metrics", "expected"),
+    [
+        pytest.param(
+            {"validation/AUROC": 0.91, "validation/ACC": 0.8, "train/AUROC": 0.99},
+            0.91,
+            id="configured-validation-metric",
+        ),
+        pytest.param({"train/AUROC": 0.99}, math.nan, id="only-train-metric-reported"),
+        pytest.param({}, math.nan, id="no-metrics-reported"),
+    ],
+)
+def test_iteration_metrics_return_the_main_validation_metric(metrics, expected):
+    value = log_iteration_metrics(metrics=metrics, iteration=0, task_type="classification", val_metric="AUROC")
 
-    assert log_main_metric(iteration=0, metric_name="AUROC", metrics=metrics) == 0.91
-
-
-def test_main_metric_is_missing_when_validation_did_not_report_it():
-    assert math.isnan(log_main_metric(iteration=0, metric_name="AUROC", metrics={}))
+    assert value == pytest.approx(expected, nan_ok=True)
 
 
 def test_run_metrics_are_logged_to_wandb_under_one_prefix_with_running_totals(monkeypatch):

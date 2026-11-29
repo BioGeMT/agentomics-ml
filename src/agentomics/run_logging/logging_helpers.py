@@ -42,7 +42,7 @@ def log_serial_metrics(prefix, task_type, metrics=None, iteration=None, step_met
         payload[step_metric] = iteration
         wandb.log(payload)
 
-def log_iteration_metrics(metrics, iteration, task_type):
+def log_iteration_metrics(metrics, iteration, task_type, val_metric):
     for prefix in ("validation", "train"):
         split_metrics = {
             key.split("/", maxsplit=1)[1]: value
@@ -55,6 +55,11 @@ def log_iteration_metrics(metrics, iteration, task_type):
             metrics=split_metrics or None,
             iteration=iteration,
         )
+    value = metrics.get(f'validation/{val_metric}', math.nan)
+    if not is_wandb_active():
+        return value
+    wandb.log({f'{RUN_METRICS_PREFIX}/val_metric': value}, step=iteration)
+    return value
 
 def log_run_metrics(iteration, iteration_state, token_usage):
     values = {
@@ -79,13 +84,6 @@ def log_run_metrics(iteration, iteration_state, token_usage):
         payload[f'{key}_total'] = wandb.run.summary.get(f'{key}_total', 0) + value
     wandb.log(payload, step=iteration)
     return values
-
-def log_main_metric(iteration, metric_name, metrics):
-    value = metrics.get(f'validation/{metric_name}', math.nan)
-    if not is_wandb_active():
-        return value
-    wandb.log({f'{RUN_METRICS_PREFIX}/val_metric': value}, step=iteration)
-    return value
 
 def log_iteration_failure(iteration, step_id, exception_trace):
     if not is_wandb_active():
