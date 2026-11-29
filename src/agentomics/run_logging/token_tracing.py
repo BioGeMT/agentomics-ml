@@ -1,17 +1,30 @@
 from collections import Counter, defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
 from pydantic_ai import Agent, InstrumentationSettings
 
+_current_step: ContextVar[str | None] = ContextVar("agentomics_step_id", default=None)
+
+
+@contextmanager
+def step_scope(step_id: str):
+    token = _current_step.set(step_id)
+    try:
+        yield
+    finally:
+        _current_step.reset(token)
+
 
 class TokenUsageProcessor(SpanProcessor):
     def __init__(self) -> None:
-        self.current_step: str | None = None
         self._by_step: dict[str, Counter] = defaultdict(Counter)
 
     def on_start(self, span, parent_context=None) -> None:
-        if self.current_step:
-            span.set_attribute("agentomics.step_id", self.current_step)
+        step_id = _current_step.get()
+        if step_id:
+            span.set_attribute("agentomics.step_id", step_id)
 
     def on_end(self, span: ReadableSpan) -> None:
         attributes = span.attributes or {}
