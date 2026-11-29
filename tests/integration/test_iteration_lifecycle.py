@@ -173,4 +173,8 @@ def test_run_metrics_are_logged_to_wandb_under_one_prefix_with_running_totals(mo
         "run_metrics/cost_total": 1.0,
         "run_metrics/duration_total": 20.0,
         "run_metrics/failed_total": 1,
+        "run_metrics/model_training/input_tokens": 100,
+        "run_metrics/model_training/output_tokens": 5,
+        "run_metrics/model_training/tool_calls": 4,
+        "run_metrics/model_training/cost": 0.5,
     }

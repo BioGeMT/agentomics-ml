@@ -59,15 +59,21 @@ def log_iteration_metrics(metrics, iteration, task_type, val_metric):
     wandb.log({'run_metrics/val_metric': value}, step=iteration)
     return value
 
+def _usage_values(usages):
+    usages = list(usages)
+    return {
+        'input_tokens': sum(usage['input_tokens'] for usage in usages),
+        'output_tokens': sum(usage['output_tokens'] for usage in usages),
+        'tool_calls': sum(usage['tool_calls'] for usage in usages),
+        'cost': (
+            math.nan if any(usage['unpriced_requests'] for usage in usages)
+            else sum(usage['cost'] for usage in usages)
+        ),
+    }
+
 def log_run_metrics(iteration, iteration_state, token_usage):
     values = {
-        'input_tokens': sum(usage['input_tokens'] for usage in token_usage.values()),
-        'output_tokens': sum(usage['output_tokens'] for usage in token_usage.values()),
-        'tool_calls': sum(usage['tool_calls'] for usage in token_usage.values()),
-        'cost': (
-            math.nan if any(usage['unpriced_requests'] for usage in token_usage.values())
-            else sum(usage['cost'] for usage in token_usage.values())
-        ),
+        **_usage_values(token_usage.values()),
         'duration': float(iteration_state['ended_at']) - float(iteration_state['started_at']),
         'failed': int(iteration_state['status'] != 'success'),
     }
@@ -80,6 +86,9 @@ def log_run_metrics(iteration, iteration_state, token_usage):
         payload[key] = value
         # totals
         payload[f'{key}_total'] = wandb.run.summary.get(f'{key}_total', 0) + value
+    for step_id, usage in token_usage.items():
+        for name, value in _usage_values([usage]).items():
+            payload[f'run_metrics/{step_id}/{name}'] = value
     wandb.log(payload, step=iteration)
     return values
 
