@@ -7,32 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-
-def apply_pub_style() -> None:
-    plt.rcParams.update(
-        {
-            "figure.dpi": 200,
-            "savefig.dpi": 300,
-            "figure.figsize": (6.2, 4.0),
-            "font.size": 10,
-            "axes.titlesize": 12,
-            "axes.labelsize": 10,
-            "xtick.labelsize": 9,
-            "ytick.labelsize": 9,
-            "legend.fontsize": 9,
-            "axes.grid": True,
-            "grid.alpha": 0.25,
-            "grid.linestyle": "-",
-            "grid.linewidth": 0.6,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "axes.linewidth": 0.8,
-            "lines.linewidth": 1.6,
-            "lines.markersize": 4,
-            "savefig.bbox": "tight",
-            "savefig.pad_inches": 0.08,
-        }
-    )
+from agentomics.runtime.report_styles import REPORT_PALETTE, apply_pub_style
 
 def _as_num(s: pd.Series) -> pd.Series:
     return pd.to_numeric(s, errors="coerce")
@@ -67,8 +42,8 @@ def plot_pred_vs_actual(y_true: pd.Series, y_pred: pd.Series, out_prefix: Path, 
     lo, hi = _robust_limits(df['y'], df['p'])
     pva_path = out_prefix.with_name(out_prefix.name + '_pred_vs_actual.png')
     plt.figure()
-    plt.scatter(df['y'], df['p'], s=18, alpha=0.85, edgecolors='none')
-    plt.plot([lo, hi], [lo, hi], linestyle='--', linewidth=1.2, alpha=0.9)
+    plt.scatter(df['y'], df['p'], s=18, alpha=0.85, color=REPORT_PALETTE["teal"], edgecolors='none')
+    plt.plot([lo, hi], [lo, hi], color=REPORT_PALETTE["orange"], linestyle='--', linewidth=1.2, alpha=0.9)
     plt.xlim(lo, hi)
     plt.ylim(lo, hi)
     plt.xlabel('Actual')
@@ -87,8 +62,8 @@ def plot_residuals_vs_pred(y_true: pd.Series, y_pred: pd.Series, out_prefix: Pat
     resid = df["p"] - df["y"]
     rvp_path = out_prefix.with_name(out_prefix.name + '_residuals_vs_pred.png')
     plt.figure()
-    plt.scatter(df['p'], resid, s=18, alpha=0.85, edgecolors='none')
-    plt.axhline(0, linestyle='--', linewidth=1.2, alpha=0.9)
+    plt.scatter(df['p'], resid, s=18, alpha=0.85, color=REPORT_PALETTE["teal"], edgecolors='none')
+    plt.axhline(0, color=REPORT_PALETTE["vermilion"], linestyle='--', linewidth=1.2, alpha=0.9)
     plt.xlabel('Predicted')
     plt.ylabel('Residual (pred − actual)')
     plt.title(f'{title_prefix} - Residuals vs Predicted')
@@ -105,8 +80,8 @@ def plot_residuals_hist(y_true: pd.Series, y_pred: pd.Series, out_prefix: Path, 
     resid = df["p"] - df["y"]
     rh_path = out_prefix.with_name(out_prefix.name + '_residuals_hist.png')
     plt.figure()
-    plt.hist(resid.dropna(), bins=min(30, max(8, int(len(resid) / 2))), alpha=0.9)
-    plt.axvline(0, linestyle='--', linewidth=1.2, alpha=0.9)
+    plt.hist(resid.dropna(), bins=min(30, max(8, int(len(resid) / 2))), color=REPORT_PALETTE["teal"], alpha=0.9)
+    plt.axvline(0, color=REPORT_PALETTE["vermilion"], linestyle='--', linewidth=1.2, alpha=0.9)
     plt.xlabel('Residual (pred − actual)')
     plt.ylabel('Count')
     plt.title(f'{title_prefix} - Residual distribution')
@@ -155,8 +130,8 @@ def plot_roc(y_true: pd.Series, y_score: pd.Series, out_prefix: Path, title_pref
     fpr, tpr, recall, precision = curves
     roc_path = out_prefix.with_name(out_prefix.name + '_roc.png')
     plt.figure()
-    plt.plot(fpr, tpr)
-    plt.plot([0, 1], [0, 1], linestyle='--', linewidth=1.1, alpha=0.8)
+    plt.plot(fpr, tpr, color=REPORT_PALETTE["teal"])
+    plt.plot([0, 1], [0, 1], color=REPORT_PALETTE["slate"], linestyle='--', linewidth=1.1, alpha=0.8)
     plt.xlabel('False positive rate')
     plt.ylabel('True positive rate')
     plt.title(f'{title_prefix} - ROC curve')
@@ -175,7 +150,7 @@ def plot_pr(y_true: pd.Series, y_score: pd.Series, out_prefix: Path, title_prefi
     fpr, tpr, recall, precision = curves
     pr_path = out_prefix.with_name(out_prefix.name + '_pr.png')
     plt.figure()
-    plt.plot(recall, precision)
+    plt.plot(recall, precision, color=REPORT_PALETTE["vermilion"])
     plt.xlabel('Recall')
     plt.ylabel('Precision')
     plt.title(f'{title_prefix} - Precision–Recall curve')

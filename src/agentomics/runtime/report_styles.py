@@ -1,55 +1,24 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import matplotlib.pyplot as plt
+import yaml
 from reportlab.lib import colors
 from reportlab.lib.units import cm
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, Table, TableStyle
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 from agentomics.runtime.report_data import RunMeta
 
 
-REPORT_PALETTE = {
-    "navy": "#17324D",
-    "teal": "#007F86",
-    "green": "#00876C",
-    "orange": "#E69F00",
-    "vermilion": "#D55E00",
-    "slate": "#526575",
-    "grid": "#D5DEE5",
-    "pale_blue": "#EAF1F5",
-    "pale_teal": "#DCEFEA",
-    "pale_gold": "#FFF1CC",
-    "pale_gray": "#F3F6F8",
-    "white": "#FFFFFF",
-}
+_STYLE_DIR = Path(__file__).parent
+_STYLE_CONFIG = yaml.safe_load((_STYLE_DIR / "report_styles.yaml").read_text(encoding="utf-8"))
+REPORT_PALETTE = _STYLE_CONFIG["palette"]
 
 
 def apply_pub_style() -> None:
-    plt.rcParams.update(
-        {
-            "figure.dpi": 200,
-            "savefig.dpi": 300,
-            "figure.figsize": (6.2, 4.0),
-            "font.size": 10,
-            "axes.titlesize": 12,
-            "axes.labelsize": 10,
-            "xtick.labelsize": 9,
-            "ytick.labelsize": 9,
-            "legend.fontsize": 9,
-            "axes.grid": True,
-            "grid.alpha": 0.25,
-            "grid.linestyle": "-",
-            "grid.linewidth": 0.6,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "axes.linewidth": 0.8,
-            "lines.linewidth": 1.6,
-            "lines.markersize": 4,
-            "savefig.bbox": "tight",
-            "savefig.pad_inches": 0.08,
-        }
-    )
+    plt.style.use(_STYLE_DIR / "report.mplstyle")
 
 
 def pdf_color(name: str):
@@ -58,87 +27,20 @@ def pdf_color(name: str):
 
 def build_styles():
     styles = getSampleStyleSheet()
-    styles.add(
-        ParagraphStyle(
-            name="H1",
-            parent=styles["Heading1"],
-            fontName="Helvetica-Bold",
-            fontSize=18,
-            textColor=pdf_color("navy"),
-            spaceAfter=12,
+    for name, definition in _STYLE_CONFIG["paragraph_styles"].items():
+        properties = dict(definition)
+        parent_name = properties.pop("parent")
+        for key in ("textColor", "backColor"):
+            color_name = properties.get(key)
+            if color_name is not None:
+                properties[key] = pdf_color(color_name)
+        styles.add(
+            ParagraphStyle(
+                name=name,
+                parent=styles[parent_name],
+                **properties,
+            )
         )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="H2",
-            parent=styles["Heading2"],
-            fontName="Helvetica-Bold",
-            fontSize=13,
-            textColor=pdf_color("teal"),
-            spaceBefore=12,
-            spaceAfter=6,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="Body",
-            parent=styles["BodyText"],
-            fontName="Helvetica",
-            fontSize=10,
-            leading=14,
-            textColor=pdf_color("slate"),
-            spaceAfter=6,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="Muted",
-            parent=styles["BodyText"],
-            fontName="Helvetica",
-            fontSize=9.5,
-            leading=12,
-            textColor=pdf_color("slate"),
-            spaceAfter=6,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="Quote",
-            parent=styles["BodyText"],
-            fontName="Helvetica-Oblique",
-            fontSize=9.8,
-            leading=13,
-            textColor=pdf_color("navy"),
-            leftIndent=14,
-            spaceBefore=4,
-            spaceAfter=8,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="MiniHeader",
-            parent=styles["Body"],
-            fontName="Helvetica-Bold",
-            fontSize=10.5,
-            textColor=pdf_color("teal"),
-            spaceBefore=8,
-            spaceAfter=4,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="CodeBlock",
-            parent=styles["BodyText"],
-            fontName="Courier",
-            fontSize=9,
-            leading=11,
-            textColor=pdf_color("navy"),
-            backColor=pdf_color("pale_gray"),
-            borderPadding=6,
-            spaceBefore=4,
-            spaceAfter=8,
-        )
-    )
     return styles
 
 

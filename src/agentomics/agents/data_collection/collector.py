@@ -7,7 +7,6 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.models import Model
-from pydantic_ai.settings import ModelSettings
 
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
 from agentomics.agents.data_collection.reviewer import review_collected_data
@@ -18,6 +17,7 @@ from agentomics.runtime.filesystem import ByteBudget
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps, create_download_file_tool
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.providers.provider import model_settings_for_model
 
 COLLECTOR_SYSTEM_PROMPT = f"""You collect public data for a machine-learning task described in the spec below.
 Search the web and read pages to find data that fit the spec. Download the original files, and discard any \
@@ -105,7 +105,7 @@ class DataCollectionStep(RuntimeStep, AgenticStepMixin):
         return await self.run_agent_step(
             user_prompt=self._build_user_prompt(),
             model=self.collector_model,
-            model_settings=ModelSettings(temperature=self.config.temperature),
+            model_settings=model_settings_for_model(self.collector_model, self.config.temperature),
             max_steps=self.config.max_steps,
             max_validation_retries=self.config.max_validation_retries,
             max_tool_retries=self.config.max_tool_retries,

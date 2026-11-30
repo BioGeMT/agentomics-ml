@@ -5,7 +5,6 @@ import json
 from pydantic import BaseModel, Field, model_validator
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
-from pydantic_ai.settings import ModelSettings
 
 from agentomics.agents.agent_utils import run_agent
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
@@ -18,6 +17,7 @@ from agentomics.runtime.collected_data_directory import (
     get_timestamped_trace_path,
 )
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.providers.provider import model_settings_for_model
 
 
 class DataCollectionReview(BaseModel):
@@ -86,7 +86,7 @@ def _create_reviewer_agent(config: DataModuleConfig, model: Model) -> Agent[None
         model=model,
         system_prompt=_get_reviewer_system_prompt(config),
         capabilities=create_data_collection_capabilities(config),
-        model_settings=ModelSettings(temperature=config.temperature),
+        model_settings=model_settings_for_model(model, config.temperature),
         output_type=DataCollectionReview,
         retries={"output": config.max_validation_retries, "tools": config.max_tool_retries},
     )

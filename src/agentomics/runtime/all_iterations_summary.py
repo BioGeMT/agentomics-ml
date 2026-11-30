@@ -26,6 +26,7 @@ from agentomics.datasets.data_contract import TRAIN_SPLIT, VALIDATION_SPLIT
 from agentomics.runtime.report_data import RunMeta, gather_iteration_inputs
 from agentomics.runtime.report_styles import (
     REPORT_PALETTE,
+    apply_pub_style,
     build_styles,
     escape_report_text,
     format_metric,
@@ -34,7 +35,7 @@ from agentomics.runtime.report_styles import (
 )
 from agentomics.runtime.step_outputs import load_step_output
 from agentomics.utils.config import Config
-from agentomics.utils.metrics import get_higher_is_better_map
+from agentomics.utils.ml_tasks import get_task
 
 
 @dataclass(frozen=True)
@@ -269,6 +270,7 @@ def _plot_iteration_metric_trends(
     points: List[IterationMetricPoint],
     best_iteration: int | None,
 ) -> Path | None:
+    apply_pub_style()
     metric_names = sorted(
         {
             metric_name
@@ -404,7 +406,8 @@ def write_all_iterations_markdown(
         if best_summary and best_summary.validation_value is not None
         else "not recorded"
     )
-    higher_is_better = get_higher_is_better_map().get(run_meta.val_metric)
+    metric = get_task(run_meta.task_type).metrics().get(run_meta.val_metric)
+    higher_is_better = metric.higher_is_better if metric is not None else None
     lines = [
         "# All Iterations Summary",
         "",
@@ -518,7 +521,8 @@ def write_all_iterations_pdf(
         if best_summary and best_summary.validation_value is not None
         else "not recorded"
     )
-    higher_is_better = get_higher_is_better_map().get(run_meta.val_metric)
+    metric = get_task(run_meta.task_type).metrics().get(run_meta.val_metric)
+    higher_is_better = metric.higher_is_better if metric is not None else None
     story = [
         Paragraph("All Iterations Summary", styles["H1"]),
         run_meta_flowables(run_meta),

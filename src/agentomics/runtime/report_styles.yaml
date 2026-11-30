@@ -1,0 +1,68 @@
+palette:
+  navy: "#17324D"
+  teal: "#007F86"
+  green: "#00876C"
+  orange: "#E69F00"
+  vermilion: "#D55E00"
+  slate: "#526575"
+  grid: "#D5DEE5"
+  pale_blue: "#EAF1F5"
+  pale_teal: "#DCEFEA"
+  pale_gold: "#FFF1CC"
+  pale_gray: "#F3F6F8"
+  white: "#FFFFFF"
+
+paragraph_styles:
+  H1:
+    parent: Heading1
+    fontName: Helvetica-Bold
+    fontSize: 18
+    textColor: navy
+    spaceAfter: 12
+  H2:
+    parent: Heading2
+    fontName: Helvetica-Bold
+    fontSize: 13
+    textColor: teal
+    spaceBefore: 12
+    spaceAfter: 6
+  Body:
+    parent: BodyText
+    fontName: Helvetica
+    fontSize: 10
+    leading: 14
+    textColor: slate
+    spaceAfter: 6
+  Muted:
+    parent: BodyText
+    fontName: Helvetica
+    fontSize: 9.5
+    leading: 12
+    textColor: slate
+    spaceAfter: 6
+  Quote:
+    parent: BodyText
+    fontName: Helvetica-Oblique
+    fontSize: 9.8
+    leading: 13
+    textColor: navy
+    leftIndent: 14
+    spaceBefore: 4
+    spaceAfter: 8
+  MiniHeader:
+    parent: Body
+    fontName: Helvetica-Bold
+    fontSize: 10.5
+    textColor: teal
+    spaceBefore: 8
+    spaceAfter: 4
+  CodeBlock:
+    parent: BodyText
+    fontName: Courier
+    fontSize: 9
+    leading: 11
+    textColor: navy
+    backColor: pale_gray
+    borderPadding: 6
+    spaceBefore: 4
+    spaceAfter: 8

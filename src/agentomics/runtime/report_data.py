@@ -17,7 +17,6 @@ from agentomics.datasets.data_contract import (
 from agentomics.runtime.read_write_utils import load_best_iteration_snapshot_iteration
 from agentomics.runtime.step_outputs import load_step_output
 from agentomics.utils.config import Config
-from agentomics.utils.task_types import TaskTypes
 
 
 @dataclass(frozen=True)
@@ -98,12 +97,13 @@ def load_run_meta(config: Config) -> RunMeta:
 
 
 def load_dataset_meta_from_config(config: Config) -> DatasetMeta:
-    if config.task_type == TaskTypes.CLASSIFICATION and not config.label_to_scalar:
+    label_to_scalar = config.task_metadata.get("label_to_scalar")
+    if str(config.task_type).casefold() == "classification" and not label_to_scalar:
         raise SystemExit("Classification run config must include non-empty 'label_to_scalar'")
     return DatasetMeta(
         task_type=config.task_type,
         numeric_label_col=NUMERIC_LABEL_COLUMN_NAME,
-        label_to_scalar=config.label_to_scalar,
+        label_to_scalar=label_to_scalar,
     )
 
 

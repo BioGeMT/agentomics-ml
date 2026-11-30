@@ -18,6 +18,15 @@ from agentomics.utils.config import Config
 from agentomics.utils.user_input import get_user_input_for_int
 
 
+def model_settings_for_model(model: Model, temperature: float) -> ModelSettings:
+    """Build temperature settings only when the selected model supports them."""
+    profile = getattr(model, "profile", {}) or {}
+    unsupported = profile.get("openai_unsupported_model_settings", ())
+    if "temperature" in unsupported:
+        return ModelSettings()
+    return ModelSettings(temperature=temperature)
+
+
 class Provider():
     """Parent provider class. All providers must extend this class."""
     console = Console()
