@@ -6,7 +6,7 @@ import weave
 
 from agentomics.agents.prompt_builder import build_iteration_base_prompt, get_system_prompt
 from agentomics.run_logging.logging_helpers import log_files, log_iteration_failure, log_run_metrics
-from agentomics.run_logging.token_tracing import TokenUsageProcessor, enable_token_tracing, step_scope
+from agentomics.run_logging.trace_usage import read_trace_usage
 from agentomics.runtime.best_iteration_snapshot import update_best_iteration_snapshot
 from agentomics.runtime.conda_utils import initialize_shared_environment
 from agentomics.runtime.git_checkpoints import commit_iteration_end
@@ -35,7 +35,6 @@ async def run_agentomics(
     config: Config, default_model: Model, iteration_plan_model: Model, trace_analysis_model: Model, provider: Provider
 ) -> None:
     total_iterations = config.iterations
-    token_usage = enable_token_tracing()
     if "paper_qa" in config.tool_ids and not default_model.profile["supports_image_input"]:
         raise ValueError(
             f"Model {default_model.model_name} must support image input when paper_qa is enabled; "
@@ -57,12 +56,11 @@ async def run_agentomics(
             iteration_plan_model=iteration_plan_model,
             trace_analysis_model=trace_analysis_model,
             provider=provider,
-            tools=tools,
-            token_usage=token_usage,
+            tools=tools
         )
 
 @weave.op(call_display_name=lambda call: f"Iteration: {call.inputs['iteration']}")
-async def _run_iteration(config: Config, iteration: int, default_model: Model, iteration_plan_model: Model, trace_analysis_model: Model, provider: Provider, tools: list[Tool], token_usage: TokenUsageProcessor):
+async def _run_iteration(config: Config, iteration: int, default_model: Model, iteration_plan_model: Model, trace_analysis_model: Model, provider: Provider, tools: list[Tool]):
     prepare_iteration_workspace(config=config, iteration=iteration)
     steps = [
         step_cls(config, default_model, iteration_plan_model, trace_analysis_model, provider, tools)
@@ -72,8 +70,7 @@ async def _run_iteration(config: Config, iteration: int, default_model: Model, i
         step.on_iteration_start(iteration)
     try:
         for step in steps:
-            with step_scope(step.step_id):
-                await step.run()
+            await step.run()
         update_current_iteration_state(config, ended_at=time.time(), status="success")
     except StepFailed as error:
         failed_step_id = step.step_id
@@ -86,7 +83,7 @@ async def _run_iteration(config: Config, iteration: int, default_model: Model, i
         step.on_iteration_end(iteration)
 
     iteration_state = load_iteration_state(config.current_iteration_dir)
-    log_run_metrics(iteration=iteration, iteration_state=iteration_state, token_usage=token_usage.take())
+    log_run_metrics(iteration=iteration, iteration_state=iteration_state, token_usage=read_trace_usage(config.traces_dir(iteration)))
     log_files(config, iteration=iteration)
 
     archive_current_iteration(config, iteration)
