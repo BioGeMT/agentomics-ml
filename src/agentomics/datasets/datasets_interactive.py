@@ -14,9 +14,9 @@ from agentomics.datasets.data_contract import (
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
 )
-from agentomics.utils.ml_tasks import get_task_names
 from agentomics.datasets.generation_manifest import REQUESTS_FILE_NAME
 from agentomics.datasets.generation_split import read_generation_requests
+from agentomics.utils.ml_tasks import get_task, get_task_names
 from agentomics.utils.user_input import get_user_input_for_int
 
 console = Console()
@@ -26,41 +26,39 @@ def _get_single_dataset_info(dataset_dir: Path) -> dict | None:
         return None
 
     base = {"name": dataset_dir.name, "path": dataset_dir}
+    metadata_path = dataset_dir / METADATA_FILE_NAME
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else {}
+        task_type = metadata.get("task_type")
+        uses_request_manifests = get_task(task_type).uses_request_manifests if task_type is not None else None
+    except Exception as exc:
+        return {**base, "status": f"Invalid metadata.json: {exc}"}
+
     try:
         train_rows, validation_rows = (
-            _count_split_rows(dataset_dir / split) for split in (TRAIN_SPLIT, VALIDATION_SPLIT)
+            _count_split_rows(dataset_dir / split, uses_request_manifests)
+            for split in (TRAIN_SPLIT, VALIDATION_SPLIT)
         )
     except Exception as exc:
         return {**base, "status": f"Invalid dataset records: {exc}"}
 
-    metadata_path = dataset_dir / METADATA_FILE_NAME
-    if not metadata_path.is_file():
-        return {
-            **base,
-            "train_rows": train_rows,
-            "validation_rows": validation_rows,
-            "status": "Unprepared",
-        }
-
-    try:
-        metadata = json.loads(metadata_path.read_text())
-        status = "Prepared" if metadata.get("prepared") is True else "Unprepared"
-        return {
-            **base,
-            "train_rows": train_rows,
-            "validation_rows": validation_rows,
-            "status": status,
-        }
-    except Exception as exc:
-        return {**base, "status": f"Invalid metadata.json: {exc}"}
+    return {
+        **base,
+        "train_rows": train_rows,
+        "validation_rows": validation_rows,
+        "status": "Prepared" if metadata.get("prepared") is True else "Unprepared",
+    }
 
 
-def _count_split_rows(split_dir: Path) -> int | None:
-    input_dir = split_dir / INPUT_DIR_NAME
-    if (input_dir / REQUESTS_FILE_NAME).is_file():
-        return len(read_generation_requests(input_dir))
+def _count_split_rows(split_dir: Path, uses_request_manifests: bool | None) -> int | None:
     labels_path = split_dir / LABELS_FILE_NAME
-    return len(pd.read_csv(labels_path)) if labels_path.is_file() else None
+    if uses_request_manifests is not True and labels_path.is_file():
+        return len(pd.read_csv(labels_path))
+
+    input_dir = split_dir / INPUT_DIR_NAME
+    if uses_request_manifests is not False and (input_dir / REQUESTS_FILE_NAME).is_file():
+        return len(read_generation_requests(input_dir))
+    return None
 
 def get_all_datasets_info(datasets_dir: Path) -> list[dict]:
     if not datasets_dir.exists():
