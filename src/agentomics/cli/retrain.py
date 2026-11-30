@@ -47,7 +47,7 @@ def _run_in_docker(arguments: argparse.Namespace) -> None:
         "--artifacts-dir",
         f"/training-output/{arguments.artifacts_dir.name}",
         "--iteration-dir",
-        str(arguments.iteration_dir),
+        arguments.iteration_dir.as_posix(),
     ]
     if arguments.label_col:
         python_arguments.extend(["--label-col", arguments.label_col])

@@ -18,10 +18,21 @@ from agentomics.utils.config import Config
 TOOL_FACTORY_REGISTRY: dict[str, Callable[[Config], Tool[Any]]] = {
     "paper_fetch": create_paper_fetch_tool,
     "paper_qa": create_paper_qa_tool,
-    "bash": create_bash_tool,
-    "write_python": create_write_python_tool,
-    "run_python": create_run_python_tool,
-    "replace": create_replace_tool,
+    "bash": lambda config: create_bash_tool(
+        working_dir=config.current_step_dir,
+        environment_path=config.shared_environment_path,
+        agent_user=config.AGENT_USER,
+        timeout=config.bash_tool_timeout,
+    ),
+    "write_python": lambda config: create_write_python_tool(working_dir=config.current_step_dir),
+    "run_python": lambda config: create_run_python_tool(
+        working_dir=config.current_step_dir,
+        scripts_dir=config.current_iteration_dir,
+        environment_path=config.shared_environment_path,
+        agent_user=config.AGENT_USER,
+        timeout=config.run_python_tool_timeout,
+    ),
+    "replace": lambda config: create_replace_tool(working_dir=config.current_step_dir),
 }
 
 def create_tool(config: Config, tool_id: str) -> Tool[Any]:

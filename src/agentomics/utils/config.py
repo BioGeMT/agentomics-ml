@@ -201,6 +201,9 @@ class Config:
     def iteration_dir(self, iteration: int) -> Path:
         return self.run_dir / f"{self.ITERATION_DIR_PREFIX}{iteration}"
 
+    def traces_dir(self, iteration: int) -> Path:
+        return self.logs_dir / "traces" / f"{self.ITERATION_DIR_PREFIX}{iteration}"
+
     def print_summary(self) -> None:
         print("=== AGENTOMICS CONFIGURATION ===")
         print("MAIN MODEL:", self.model_name)

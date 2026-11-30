@@ -99,6 +99,7 @@ async def _run_iteration(config: Config, iteration: int, default_model: Model, i
 def prepare_iteration_workspace(config: Config, iteration: int) -> None:
     started_at = time.time()
     initialize_current_iteration_workspace(config)
+    config.traces_dir(iteration).mkdir(parents=True, exist_ok=True)
     initialize_current_iteration_metadata(config, iteration=iteration)
     initialize_current_iteration_state(config, started_at=started_at)
     write_current_iteration_system_prompt(config, get_system_prompt(config))

@@ -49,6 +49,10 @@ class DataModuleConfig:
         return self.collected_data_dir / self.REVIEWS_FILENAME
 
     @property
+    def traces_dir(self) -> Path:
+        return self.collected_data_dir / "traces"
+
+    @property
     def max_download_bytes(self) -> int | None:
         if self.max_download_gb is None:
             return None

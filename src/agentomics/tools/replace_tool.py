@@ -4,7 +4,6 @@ import traceback
 from pydantic import BaseModel, Field
 from pydantic_ai import Tool
 from pathlib import Path
-from agentomics.utils.config import Config
 
 
 class Edit(BaseModel):
@@ -12,7 +11,7 @@ class Edit(BaseModel):
     new: str = Field(description="The new string to replace with. Can be multi-line.")
     replace_all: bool = Field(description="Whether to replace all occurrences. If False, replaces only the first occurrence.", default=False)
 
-def create_replace_tool(config: Config):
+def create_replace_tool(working_dir: Path):
     def _replace(file_path: str, old:str, new:str, replace_all:bool):
         """
         A tool used to replace specific text in a file
@@ -31,7 +30,7 @@ def create_replace_tool(config: Config):
         if not Path(file_path).is_file():
             return f"File path {file_path} is not valid"
 
-        necessary_prefix = str(config.current_step_dir.resolve())
+        necessary_prefix = str(working_dir.resolve())
         if not str(Path(file_path).resolve()).startswith(necessary_prefix):
             return f"Error: file_path must start with {necessary_prefix}. Provided: {file_path}"
         

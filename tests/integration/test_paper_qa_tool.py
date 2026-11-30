@@ -7,13 +7,14 @@ from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 from reportlab.pdfgen import canvas
 
+from agentomics.runtime.read_write_utils import load_current_iteration_index
 from agentomics.runtime.run_lifecycle import run_agentomics
 from agentomics.tools.tool_registry import create_tool
 
 
-def test_paper_qa_answers_from_text_and_images_without_forwarding_reader_context(default_agent_config, tmp_path):
-    config = default_agent_config
-    config.fetched_papers_dir.mkdir(parents=True)
+def test_paper_qa_answers_from_text_and_images_without_forwarding_reader_context(initialized_run_config, prepared_iteration, tmp_path):
+    config = initialized_run_config
+    config.fetched_papers_dir.mkdir(parents=True, exist_ok=True)
     pdf = canvas.Canvas(str(config.fetched_papers_dir / "example.pdf"))
     pdf.drawString(72, 720, "The classifier uses a convolutional network.")
     pdf.setFillColorRGB(0, 0, 1)
@@ -55,7 +56,8 @@ def test_paper_qa_answers_from_text_and_images_without_forwarding_reader_context
         })])
 
     parent = Agent(FunctionModel(respond), tools=[create_tool(config, "paper_qa")], instructions="PRIVATE_PARENT_CONTEXT")
-    asyncio.run(parent.run("Read the downloaded paper."))
+    iteration = load_current_iteration_index(config)
+    asyncio.run(parent.run("Read the downloaded paper.", deps={"iteration": iteration, "step_id": "data_exploration"}))
 
     payload = next(
         part.content for message in parent_requests[-1] for part in message.parts
@@ -68,6 +70,8 @@ def test_paper_qa_answers_from_text_and_images_without_forwarding_reader_context
     assert b"PRIVATE_SENTINEL" not in reader_json
     assert b"PRIVATE_PARENT_CONTEXT" not in ModelMessagesTypeAdapter.dump_json(reader_requests[0])
     assert b"image/png" not in ModelMessagesTypeAdapter.dump_json(parent_requests[-1])
+    [reader_trace] = config.traces_dir(iteration).glob("data_exploration.paper_qa.*.jsonl")
+    assert reader_trace.stat().st_size > 0
 
 
 def test_run_rejects_text_only_models_with_paper_qa(default_agent_config):
