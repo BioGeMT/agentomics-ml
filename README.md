@@ -43,8 +43,7 @@ Start an Agentomics run and follow instructions
 agentomics-run
 ```
 
-For Codex, use `agentomics-run --provider codex --list-models` to see the model
-IDs available to your login, then pass one with `--model`.
+Recommended model: `gpt-5.1-codex-max`
 
 Outputs are saved to `outputs/<agent_id>/`, including PDF reports in `outputs/<agent_id>/reports/pdf`.
 
