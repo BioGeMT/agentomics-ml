@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, NUMERIC_LABEL_COLUMN_NAME, PREDICTION_COLUMN_NAME
+from agentomics.datasets.generation_split import generation_split_directory
 from agentomics.utils.ml_tasks import get_task, get_task_names
 
 
@@ -19,7 +20,8 @@ def get_metrics(
 ):
     task = get_task(task_type)
     if task.uses_request_manifests:
-        return task.score_artifacts(Path(test_file).parent, Path(results_file), task_metadata or {})
+        split_dir = generation_split_directory(Path(test_file))
+        return task.score_artifacts(split_dir, Path(results_file), task_metadata or {})
 
     predictions = pd.read_csv(results_file, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
     labels = pd.read_csv(test_file, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)

@@ -58,7 +58,14 @@ def read_generation_requests(input_dir: Path) -> dict[str, ManifestRecord]:
     return requests
 
 
-def read_generation_split(directory: Path) -> GenerationSplit:
+def generation_split_directory(references_path: Path) -> Path:
+    """Resolve the split directory from its canonical reference path."""
+    if references_path.name != REFERENCES_FILE_NAME:
+        raise ValueError(f"Expected {REFERENCES_FILE_NAME} for a generation split, got {references_path}")
+    return references_path.parent
+
+
+def read_generation_split(directory: Path, *, require_references: bool = False) -> GenerationSplit:
     input_dir = directory / INPUT_DIR_NAME
     if input_dir.is_symlink():
         raise ValueError(f"{input_dir}: generation input must be a directory within its split")
@@ -67,6 +74,8 @@ def read_generation_split(directory: Path) -> GenerationSplit:
     references = None
     if references_path.is_symlink():
         raise ValueError(f"{references_path}: reference manifest must be a regular file")
+    if require_references and not references_path.is_file():
+        raise ValueError(f"{references_path}: required reference manifest is missing or is not a file")
     if references_path.exists():
         references = read_manifest(references_path)
         validate_request_links(requests, references)
