@@ -16,7 +16,7 @@ from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.runtime.read_write_utils import load_config_from_run_dir
 from agentomics.utils.config import Config
 from agentomics.utils.ml_tasks import get_task
-from agentomics.datasets.generation_split import read_generation_requests, read_generation_split
+from agentomics.datasets.generation_split import read_generation_requests
 
 def build_parser() -> argparse.ArgumentParser:
     parser = create_parser(
@@ -56,19 +56,30 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--wandb-prefix", help="Enable W&B logging with this prefix; valid WANDB_API_KEY, WANDB_PROJECT_NAME, and WANDB_ENTITY are also required")
     return parser
 
-def run_inference_in_docker(arguments: argparse.Namespace, extra_docker_arguments: tuple[str, ...] = ()) -> int:
+def run_inference_in_docker(
+    arguments: argparse.Namespace,
+    extra_docker_arguments: tuple[str, ...] = (),
+    *,
+    require_evaluation: bool = False,
+) -> int:
     resolve_inference_paths(arguments)
-    return _run_inference_with_resolved_paths(arguments, extra_docker_arguments)
+    return _run_inference_with_resolved_paths(
+        arguments, extra_docker_arguments, require_evaluation=require_evaluation,
+    )
 
 
 def _run_inference_with_resolved_paths(
     arguments: argparse.Namespace,
     extra_docker_arguments: tuple[str, ...] = (),
+    *,
+    require_evaluation: bool = False,
 ) -> int:
     config = load_config_from_run_dir(arguments.agent_dir / Config.RUN_DIRNAME, missing_ok=True)
     task = get_task(config.task_type) if config is not None else None
     if task is not None and task.uses_request_manifests:
-        return _run_generation_in_docker(arguments, task, config.task_metadata, extra_docker_arguments)
+        return _run_generation_in_docker(
+            arguments, task, config.task_metadata, extra_docker_arguments, require_evaluation=require_evaluation,
+        )
     return _run_inference_container(arguments, extra_docker_arguments=extra_docker_arguments)
 
 
@@ -137,15 +148,13 @@ def _run_inference_container(
 
 def _run_generation_in_docker(
     arguments: argparse.Namespace, task, metadata: dict, extra_docker_arguments: tuple[str, ...] = (),
+    *, require_evaluation: bool = False,
 ) -> int:
     source = arguments.input_path
     input_dir = source / INPUT_DIR_NAME
     if input_dir.is_dir():
-        split = read_generation_split(source)
-        score = (
-            split.references is not None or arguments.wandb_prefix is not None
-            or not task.get_scorer(metadata).requires_references
-        )
+        split = task.validate_split(source, metadata, allow_missing_references=not require_evaluation)
+        score = split.references is not None or not task.get_scorer(metadata).requires_references
         if split.references is not None:
             exposed_roots = [arguments.agent_dir, arguments.output.parent]
             if arguments.artifacts_dir is not None:
@@ -155,6 +164,8 @@ def _run_generation_in_docker(
             if any(file.resolve().is_relative_to(root) for file in private_files for root in exposed_roots):
                 raise ValueError("Inference mounts must keep the reference manifest and payloads outside model access")
     else:
+        if require_evaluation:
+            raise ValueError(f"Evaluation requires a split directory containing {INPUT_DIR_NAME}/: {source}")
         input_dir = source
         read_generation_requests(input_dir)
         score = False

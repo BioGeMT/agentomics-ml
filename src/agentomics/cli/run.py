@@ -263,6 +263,7 @@ def _run_inference_on_test_input(
             wandb_prefix=test_input.name,
         ),
         extra_docker_arguments=tuple(_workspace_label_arguments(workspace_directory)),
+        require_evaluation=True,
     )
 
 

@@ -116,9 +116,15 @@ class ConditionalGenerationTask(MLTask):
             raise ValueError("exact_match requires inline JSON predictions and cannot use output_format")
         return {**metadata, "output_count": output_count(metadata.get("output_count", 1))}
 
-    def validate_split(self, directory: Path, metadata: dict) -> GenerationSplit:
-        split = read_generation_split(directory)
-        self.get_scorer(metadata).validate_split(split)
+    def validate_split(
+        self, directory: Path, metadata: dict, *, allow_missing_references: bool = False,
+    ) -> GenerationSplit:
+        scorer = self.get_scorer(metadata)
+        split = read_generation_split(
+            directory, require_references=scorer.requires_references and not allow_missing_references,
+        )
+        if split.references is not None or not scorer.requires_references:
+            scorer.validate_split(split)
         return split
 
     def read_predictions(
