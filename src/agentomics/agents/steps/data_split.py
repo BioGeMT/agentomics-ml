@@ -14,6 +14,7 @@ from pydantic.json_schema import SkipJsonSchema
 from pydantic_ai import ModelRetry, RunContext
 
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
+from agentomics.datasets.generation_split import read_request_selection, write_generation_split
 from agentomics.runtime.filesystem import (
     chown_tree_to_root,
     create_absolute_symlink,
@@ -21,9 +22,6 @@ from agentomics.runtime.filesystem import (
     rewrite_symlinks_to_absolute,
     validate_symlinks_targets_in,
 )
-from agentomics.datasets.generation_split import write_generation_split
-
-_REQUEST_SELECTION = "request_ids.json"
 from agentomics.utils.ml_tasks import get_task
 from agentomics.runtime.read_write_utils import (
     get_archived_iterations,
@@ -155,7 +153,6 @@ class DataSplitStep(AgentomicsAgenticStep):
             train, val, mini = (set(task.validate_split(path, self.config.task_metadata).requests) for path in paths)
             return train, val, mini
 
-        step_dir = self.config.current_step_dir.resolve()
         source_train = self.config.dataset_dir / TRAIN_SPLIT
         source_val = self.config.dataset_dir / VALIDATION_SPLIT
         split_ids = []
@@ -166,15 +163,7 @@ class DataSplitStep(AgentomicsAgenticStep):
                     raise ValueError(f"Use the provided split {source_path}")
                 split_ids.append(set(task.validate_split(path, self.config.task_metadata).requests))
                 continue
-            selection = path / _REQUEST_SELECTION
-            if path.is_symlink() or path.parent.resolve() != step_dir or selection.is_symlink():
-                raise ValueError(f"Write {selection.name} directly in {step_dir}/{path.name}/")
-            ids = json.loads(selection.read_text(encoding="utf-8"))
-            if not isinstance(ids, list) or not ids or any(not isinstance(item, str) for item in ids):
-                raise ValueError(f"{selection}: expected a nonempty JSON array of request IDs")
-            if len(ids) != len(set(ids)):
-                raise ValueError(f"{selection}: request IDs must be unique")
-            split_ids.append(set(ids))
+            split_ids.append(read_request_selection(path, self.config.current_step_dir))
         train_ids, val_ids, mini_ids = split_ids
         if not self._is_mini_train_only():
             all_ids = set(task.validate_split(source_train, self.config.task_metadata).requests)
@@ -285,20 +274,19 @@ class DataSplitStep(AgentomicsAgenticStep):
     def step_prompt(self) -> str:
         iteration = load_current_iteration_index(self.config)
         latest_split_dir = self._get_latest_split_dir()
+        train_split_path = self.config.dataset_dir / TRAIN_SPLIT
         current_step_dir = self.config.current_step_dir
-
         task = get_task(self.config.task_type)
-        if task.uses_request_manifests:
-            return self._generation_split_prompt(latest_split_dir, current_step_dir)
-
+        mini_train_only = self._is_mini_train_only()
         validation_instructions, mini_train_size_instructions = task.split_instructions()
         mini_train_instructions = (
             f"Additional mini-train instructions: {mini_train_size_instructions}"
             if mini_train_size_instructions else ""
         )
+        artifact_instructions = task.split_artifact_instructions(train_split_path, mini_train_only=mini_train_only)
+        artifact_instructions = "\n            ".join(artifact_instructions.splitlines())
 
-        if self._is_mini_train_only():
-            train_split_path = self.config.dataset_dir / TRAIN_SPLIT
+        if mini_train_only:
             validation_split_path = self.config.dataset_dir / VALIDATION_SPLIT
             return f"""
             Your next task: Create a '{MINI_TRAIN_SPLIT}' folder as a subset of the training data.
@@ -310,10 +298,7 @@ class DataSplitStep(AgentomicsAgenticStep):
 
             '{MINI_TRAIN_SPLIT}': a subset of the training split ({train_split_path}) used solely for automatic system validation.
             {mini_train_instructions}
-            The '{MINI_TRAIN_SPLIT}' folder must contain an input/ folder with the data files and a labels.csv file. The input/ must contain only the data that corresponds to the ids in the newly created labels.csv file.
-            When populating input/, use symbolic links to the original files in {train_split_path}/input/ instead of copying them. Only create new files when the data must be modified (e.g. splitting a single file that contains multiple samples into per-split subsets). Always create labels.csv as a new file.
-            Preserve the original ID scheme: each id in labels.csv must refer to the same data in input/ as it did in the original data.
-            The input/ interface must match the original train/input/ interface.
+            {artifact_instructions}
 
             Return the absolute paths to all three split folders ('{TRAIN_SPLIT}', '{VALIDATION_SPLIT}', and '{MINI_TRAIN_SPLIT}').
             """
@@ -327,15 +312,9 @@ class DataSplitStep(AgentomicsAgenticStep):
         else:
             extra_info = f"Save '{TRAIN_SPLIT}', '{VALIDATION_SPLIT}', and '{MINI_TRAIN_SPLIT}' folders in {current_step_dir}."
 
-        train_split_path = self.config.dataset_dir / TRAIN_SPLIT
         return f"""
             Your next task: Split the training dataset ({train_split_path}) into '{TRAIN_SPLIT}', '{VALIDATION_SPLIT}', and '{MINI_TRAIN_SPLIT}' folders.
-            Each split folder must contain an {INPUT_DIR_NAME}/ folder with the data files and a {LABELS_FILE_NAME} file.
-            Each split's {INPUT_DIR_NAME}/ must contain only data for ids in that split's {LABELS_FILE_NAME}.
-            When populating {INPUT_DIR_NAME}/, use symbolic links to the original files in {train_split_path}/{INPUT_DIR_NAME}/ instead of copying them. Only create new files when the data must be modified (e.g. splitting a single file that contains multiple samples into per-split subsets); do not reuse an unfiltered shared file across splits. Always create {LABELS_FILE_NAME} as a new file.
-            Train and validation {LABELS_FILE_NAME} files must contain disjoint ids. mini_train {LABELS_FILE_NAME} must contain only ids that are present in train {LABELS_FILE_NAME}.
-            Preserve the original ID scheme: each id in labels.csv must refer to the same data in input/ as it did in the original data.
-            The input/ interface must match the original train/input/ interface.
+            {artifact_instructions}
 
             '{VALIDATION_SPLIT}': representative of new unseen data, used for optimizing architecture, hyperparameters, and training strategies.
             {validation_instructions}
@@ -347,27 +326,6 @@ class DataSplitStep(AgentomicsAgenticStep):
 
             {extra_info}
             """
-
-    def _generation_split_prompt(self, latest_split_dir: Path | None, current_step_dir: Path) -> str:
-        source = self.config.dataset_dir
-        if self._is_mini_train_only():
-            selection = (
-                f"Use the provided train and validation splits in {source}. "
-                "Create only mini_train as a subset of train, and return paths for all three splits."
-            )
-        else:
-            selection = (
-                f"Split {source / TRAIN_SPLIT} into disjoint train and validation sets, "
-                "and create mini_train as a subset of train. Return paths for all three splits."
-            )
-            if latest_split_dir is not None:
-                selection += f" You may instead return the existing splits in {latest_split_dir}."
-        return f"""
-        {selection}
-        Write newly generated split folders in {current_step_dir}.
-        For each new split, write {_REQUEST_SELECTION} in its folder as a JSON array of existing request IDs.
-        Read request IDs from input/requests.jsonl. Agentomics writes the final manifests and payload files.
-        """
 
     def on_iteration_start(self, iteration: int) -> None:
         has_reusable = self._get_latest_split_dir() is not None

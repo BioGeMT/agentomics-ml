@@ -47,6 +47,11 @@ class MLTask(ABC):
         """Describe the files and layout expected in a dataset split."""
         raise NotImplementedError
 
+    @abstractmethod
+    def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
+        """Describe what the split agent must write for each new split."""
+        raise NotImplementedError
+
     def split_instructions(self) -> tuple[str, str]:
         """Optional validation and mini-train instructions for the split agent."""
         return "", ""
@@ -65,6 +70,30 @@ class TabularMLTask(MLTask):
         return (
             f"Each split contains data in input/ and labels keyed by id in {self.reference_filename}. "
             "The input/ interface stays fixed."
+        )
+
+    def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
+        labels = self.reference_filename
+        source_input = train_split_path / "input"
+        if mini_train_only:
+            return (
+                f"The 'mini_train' folder must contain an input/ folder with the data files and a {labels} file. "
+                f"The input/ must contain only the data that corresponds to the ids in the newly created {labels} file.\n"
+                f"When populating input/, use symbolic links to the original files in {source_input}/ instead of copying them. "
+                "Only create new files when the data must be modified (e.g. splitting a single file that contains multiple samples into per-split subsets). "
+                f"Always create {labels} as a new file.\n"
+                f"Preserve the original ID scheme: each id in {labels} must refer to the same data in input/ as it did in the original data.\n"
+                "The input/ interface must match the original train/input/ interface."
+            )
+        return (
+            f"Each split folder must contain an input/ folder with the data files and a {labels} file.\n"
+            f"Each split's input/ must contain only data for ids in that split's {labels}.\n"
+            f"When populating input/, use symbolic links to the original files in {source_input}/ instead of copying them. "
+            "Only create new files when the data must be modified (e.g. splitting a single file that contains multiple samples into per-split subsets); "
+            f"do not reuse an unfiltered shared file across splits. Always create {labels} as a new file.\n"
+            f"Train and validation {labels} files must contain disjoint ids. mini_train {labels} must contain only ids that are present in train {labels}.\n"
+            f"Preserve the original ID scheme: each id in {labels} must refer to the same data in input/ as it did in the original data.\n"
+            "The input/ interface must match the original train/input/ interface."
         )
 
     @abstractmethod
