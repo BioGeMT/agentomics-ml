@@ -4,12 +4,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from agentomics.utils.config import Config
+
 
 @dataclass(kw_only=True)
 class DataModuleConfig:
+    COLLECTED_DATA_DIRNAME: ClassVar[str] = "collected_data"
+    PROCESSED_DATA_DIRNAME: ClassVar[str] = "processed_data"
     FILES_DIRNAME: ClassVar[str] = "files"
     MANIFEST_FILENAME: ClassVar[str] = "manifest.json"
     REVIEWS_FILENAME: ClassVar[str] = "reviews.jsonl"
+    SAMPLES_DIRNAME: ClassVar[str] = "samples"
+    SAMPLE_ANNOTATIONS_FILENAME: ClassVar[str] = "sample_annotations.csv"
     BYTES_PER_GB: ClassVar[int] = 1_000_000_000
 
     DEFAULT_MAX_STEPS: ClassVar[int] = 100
@@ -20,10 +26,14 @@ class DataModuleConfig:
     DEFAULT_LLM_RESPONSE_TIMEOUT: ClassVar[int] = 60 * 10
     DEFAULT_DOWNLOAD_FILE_TOOL_TIMEOUT: ClassVar[int] = 60
     DEFAULT_MAX_TOOL_RETRIES: ClassVar[int] = 5
+    DEFAULT_BASH_TOOL_TIMEOUT: ClassVar[int] = 60 * 3
+    DEFAULT_RUN_PYTHON_TOOL_TIMEOUT: ClassVar[int] = 60 * 60 * 6
+    DEFAULT_AGENT_ENVIRONMENT_PATH: ClassVar[Path] = Path(Config.DEFAULT_ENVIRONMENTS_DIR) / "data_module_env"
     DEFAULT_STRATEGY: ClassVar[str] = "Download the most relevant, highest-quality sources first, then the rest of the relevant data."
 
-    collected_data_dir: Path
+    workspace_dir: Path
     collector_model_name: str
+    processor_model_name: str
     reviewer_model_name: str
 
     max_download_gb: float | None = None
@@ -35,6 +45,13 @@ class DataModuleConfig:
     llm_response_timeout: int = DEFAULT_LLM_RESPONSE_TIMEOUT
     download_file_tool_timeout: int = DEFAULT_DOWNLOAD_FILE_TOOL_TIMEOUT
     max_tool_retries: int = DEFAULT_MAX_TOOL_RETRIES
+    bash_tool_timeout: int = DEFAULT_BASH_TOOL_TIMEOUT
+    run_python_tool_timeout: int = DEFAULT_RUN_PYTHON_TOOL_TIMEOUT
+    agent_environment_path: Path = DEFAULT_AGENT_ENVIRONMENT_PATH
+
+    @property
+    def collected_data_dir(self) -> Path:
+        return self.workspace_dir / self.COLLECTED_DATA_DIRNAME
 
     @property
     def files_dir(self) -> Path:
@@ -45,8 +62,24 @@ class DataModuleConfig:
         return self.collected_data_dir / self.MANIFEST_FILENAME
 
     @property
-    def reviews_path(self) -> Path:
+    def collection_reviews_path(self) -> Path:
         return self.collected_data_dir / self.REVIEWS_FILENAME
+
+    @property
+    def processed_data_dir(self) -> Path:
+        return self.workspace_dir / self.PROCESSED_DATA_DIRNAME
+
+    @property
+    def samples_dir(self) -> Path:
+        return self.processed_data_dir / self.SAMPLES_DIRNAME
+
+    @property
+    def sample_annotations_path(self) -> Path:
+        return self.processed_data_dir / self.SAMPLE_ANNOTATIONS_FILENAME
+
+    @property
+    def processing_reviews_path(self) -> Path:
+        return self.processed_data_dir / self.REVIEWS_FILENAME
 
     @property
     def max_download_bytes(self) -> int | None:

@@ -139,6 +139,18 @@ class ClassificationTask(MLTask):
         if len(set(classes or [])) < 2:
             raise ValueError("classification needs at least two distinct classes")
 
+    def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
+        found_labels = set(labels[LABEL_COLUMN_NAME])
+        if found_labels != set(classes):
+            raise ValueError(
+                f"The labels must be exactly the classes {sorted(classes)}. "
+                f"Classes without a sample: {sorted(set(classes) - found_labels)}. "
+                f"Labels that are not a class: {sorted(found_labels - set(classes))[:10]} (showing up to 10)"
+            )
+
+    def summarize_processed_labels(self, labels: pd.DataFrame) -> dict:
+        return {"count_per_class": labels[LABEL_COLUMN_NAME].value_counts().to_dict()}
+
     def get_task_knowledge(self, metadata: dict) -> str:
         return f"Label mapping: {metadata.get('label_to_scalar', {})}"
 

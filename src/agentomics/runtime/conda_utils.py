@@ -13,25 +13,22 @@ from agentomics.utils.config import Config
 
 ENVIRONMENT_ARCHIVE_FILENAME = "environment.tar.gz"
 
-def initialize_shared_environment(config: Config) -> Path:
+def initialize_shared_environment(environment_path: Path, agent_user: str) -> Path:
     """Initialize the run's shared conda environment independently of agent tools."""
-    environment_path = config.shared_environment_path
     # Preserve forked run environment.
     if not (environment_path / "conda-meta" / "history").is_file():
         environment_path.mkdir(parents=True, exist_ok=True)
         subprocess.run(
             ["tar", "-xf", os.environ["START_ENV_PKG"], "-C", str(environment_path)],
-            cwd=config.shared_dir,
             check=True,
         )
         subprocess.run(
             [str(environment_path / "bin" / "conda-unpack")],
-            cwd=config.shared_dir,
             check=True,
         )
 
     subprocess.run(
-        ["chown", "-R", config.AGENT_USER, str(environment_path)],
+        ["chown", "-R", agent_user, str(environment_path)],
         check=True,
     )
     return environment_path

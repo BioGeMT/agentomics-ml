@@ -95,10 +95,17 @@ def move_into_collected_data_directory(
     return _get_manifest_path(config, target), new_manifests
 
 
+def validate_manifest_paths(config: DataModuleConfig, paths: list[str]) -> None:
+    entries = load_manifest(config)
+    unrecorded_paths = [path for path in paths if not _find_entries(entries, path)]
+    if unrecorded_paths:
+        raise ValueError(f"These paths are not in the manifest: {unrecorded_paths}")
+
+
 def discard_from_collected_data_directory(config: DataModuleConfig, path: str) -> list[ManifestEntry]:
     path = path.rstrip("/")
     entries = load_manifest(config)
-    discarded = [entry for entry in entries if entry.path == path or entry.path.startswith(f"{path}/")]
+    discarded = _find_entries(entries, path)
     if not discarded:
         raise ValueError(f"{path} is not in the manifest")
     remove_path(config.collected_data_dir / path)
@@ -107,9 +114,10 @@ def discard_from_collected_data_directory(config: DataModuleConfig, path: str) -
     return discarded
 
 
-def append_data_collection_review(config: DataModuleConfig, review: BaseModel) -> None:
-    with config.reviews_path.open("a", encoding="utf-8") as file:
-        file.write(review.model_dump_json() + "\n")
+def _find_entries(entries: list[ManifestEntry], path: str) -> list[ManifestEntry]:
+    """Return the entry of a file, or the entries of the files in a folder."""
+    path = path.rstrip("/")
+    return [entry for entry in entries if entry.path == path or entry.path.startswith(f"{path}/")]
 
 
 def _get_manifest_path(config: DataModuleConfig, path: Path) -> str:

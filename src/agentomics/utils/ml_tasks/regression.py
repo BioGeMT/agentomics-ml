@@ -85,6 +85,15 @@ class RegressionTask(MLTask):
         if classes:
             raise ValueError("regression takes no classes")
 
+    def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
+        numeric_labels = pd.to_numeric(labels[LABEL_COLUMN_NAME], errors="coerce")
+        invalid_labels = labels.loc[~np.isfinite(numeric_labels), LABEL_COLUMN_NAME].drop_duplicates().head(10).tolist()
+        if invalid_labels:
+            raise ValueError(f"The labels must be finite numbers. Invalid labels: {invalid_labels} (showing up to 10)")
+
+    def summarize_processed_labels(self, labels: pd.DataFrame) -> dict:
+        return pd.to_numeric(labels[LABEL_COLUMN_NAME]).describe().to_dict()
+
     def split_instructions(self) -> tuple[str, str]:
         count = self.MINI_TRAIN_SAMPLE_COUNT
         return "", f"Mini-train split must contain exactly {count} samples (or all available if the training split has fewer than {count})"

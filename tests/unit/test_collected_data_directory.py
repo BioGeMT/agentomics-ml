@@ -3,6 +3,7 @@ import pytest
 from agentomics.runtime.collected_data_directory import (
     move_into_collected_data_directory,
     validate_collected_data_directory,
+    validate_manifest_paths,
 )
 
 
@@ -46,3 +47,16 @@ def test_file_that_fails_to_be_hashed_is_not_moved_into_the_folder(initialized_d
 
     assert not (initialized_data_module_config.files_dir / "data.csv").exists()
     validate_collected_data_directory(initialized_data_module_config)
+
+
+def test_recorded_file_and_the_folder_that_holds_it_are_manifest_paths(initialized_data_module_config):
+    _add_file(initialized_data_module_config)
+
+    validate_manifest_paths(initialized_data_module_config, ["files/data.csv", "files/"])
+
+
+def test_path_that_the_manifest_does_not_record_is_not_a_manifest_path(initialized_data_module_config):
+    _add_file(initialized_data_module_config)
+
+    with pytest.raises(ValueError, match="files/other.csv"):
+        validate_manifest_paths(initialized_data_module_config, ["files/data.csv", "files/other.csv"])

@@ -14,6 +14,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
+from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
 from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
 from agentomics.runtime.filesystem import ByteBudget
 from agentomics.tools.data_collection import download_file_tool
@@ -136,6 +137,21 @@ def create_download_context(config: DataModuleConfig, max_bytes: int | None = No
     """Create the context a download tool call receives, with the byte budget of the collected data folder."""
     byte_budget = ByteBudget(max_bytes=max_bytes, used_bytes=get_manifest_size_bytes(load_manifest(config)))
     return RunContext(deps=DownloadDeps(config=config, byte_budget=byte_budget), model=TestModel(), usage=RunUsage())
+
+
+def write_processed_data(config: DataModuleConfig, labels: dict[str, str], annotation_ids: list[str] | None = None) -> None:
+    """Write samples with the given labels by id into the processed data folder, with annotations for annotation_ids or for every sample."""
+    input_dir = config.samples_dir / INPUT_DIR_NAME
+    input_dir.mkdir(parents=True)
+    (input_dir / "data.csv").write_text("\n".join([ID_COLUMN_NAME, *labels]) + "\n", encoding="utf-8")
+    label_rows = [f"{sample_id},{label}" for sample_id, label in labels.items()]
+    (config.samples_dir / LABELS_FILE_NAME).write_text(
+        "\n".join([f"{ID_COLUMN_NAME},{LABEL_COLUMN_NAME}", *label_rows]) + "\n", encoding="utf-8",
+    )
+    annotation_rows = [f"{sample_id},a.csv" for sample_id in (labels if annotation_ids is None else annotation_ids)]
+    config.sample_annotations_path.write_text(
+        "\n".join([f"{ID_COLUMN_NAME},source", *annotation_rows]) + "\n", encoding="utf-8",
+    )
 
 
 def mock_downloads(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], send_content_length: bool = True) -> None:

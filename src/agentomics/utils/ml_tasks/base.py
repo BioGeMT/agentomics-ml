@@ -78,6 +78,21 @@ class MLTask(ABC):
         """
         return None
 
+    def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
+        """Apply optional task-specific rules to the labels of processed data.
+
+        `labels` contains `id` and `label` columns, and `classes` are the classes
+        of the data collection. Raise `ValueError` if the labels violate the task's rules.
+        """
+        return None
+
+    def summarize_processed_labels(self, labels: pd.DataFrame) -> dict:
+        """Return a JSON-serializable summary of the labels of processed data.
+
+        `labels` contains `id` and `label` columns.
+        """
+        return {"count": len(labels)}
+
     def get_task_knowledge(self, metadata: dict) -> str:
         """Optional task-specific context appended to the dataset description."""
         return ""
