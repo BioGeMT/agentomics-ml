@@ -49,6 +49,8 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         self.assertEqual(get_metrics(predictions, references, self.task.name, task_metadata=self.metadata), {
             "EXACT_MATCH": 0.75,
         })
+        with self.assertRaisesRegex(ValueError, "Expected references.jsonl"):
+            get_metrics(predictions, split / "reference.jsonl", self.task.name, task_metadata=self.metadata)
 
     def test_dataset_check_requires_a_reference_for_each_scored_request(self):
         split = self.root / "train"
@@ -57,6 +59,10 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             "task_type": self.task.name, "task_metadata": self.metadata,
         }), encoding="utf-8")
 
+        with self.assertRaisesRegex(ValueError, r"references\.jsonl: required reference manifest is missing"):
+            check_dataset(self.root)
+
+        write_manifest(split / "references.jsonl", [])
         with self.assertRaisesRegex(ValueError, "exact_match requires a reference for request 'a'"):
             check_dataset(self.root)
 
@@ -81,6 +87,18 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         self.assertIn(f"type=bind,src={split}/input,dst=/inference-input/input,readonly", model["mounts"])
         self.assertFalse(any(f"src={split}," in mount for mount in model["mounts"]))
         self.assertIn(f"type=bind,src={split},dst=/evaluation-split,readonly", evaluation["mounts"])
+
+        (split / "references.jsonl").unlink()
+        with patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker:
+            arguments.wandb_prefix = "standalone"
+            self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata), 0)
+            docker.assert_called_once()
+            docker.reset_mock()
+
+            arguments.wandb_prefix = None
+            with self.assertRaisesRegex(ValueError, r"references\.jsonl: required reference manifest is missing"):
+                _run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True)
+            docker.assert_not_called()
 
     def test_registered_scorer_can_evaluate_without_references(self):
         split = self.root / "test"

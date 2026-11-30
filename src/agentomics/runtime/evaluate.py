@@ -11,6 +11,7 @@ from agentomics.datasets.data_contract import (
     NUMERIC_LABEL_COLUMN_NAME,
     validate_and_read_labels,
 )
+from agentomics.datasets.generation_split import generation_split_directory
 from agentomics.run_logging.wandb_setup import resume_wandb_run
 from agentomics.runtime.evaluate_result import get_metrics
 from agentomics.runtime.filesystem import restore_host_ownership
@@ -43,7 +44,8 @@ def evaluate_predictions(
 
     task = get_task(config.task_type)
     if task.uses_request_manifests:
-        metrics = task.score_artifacts(labels_path.parent, predictions_path, config.task_metadata)
+        split_dir = generation_split_directory(labels_path)
+        metrics = task.score_artifacts(split_dir, predictions_path, config.task_metadata)
     else:
         numeric_labels = _read_numeric_labels(labels_path, config)
         numeric_labels_path = predictions_path.parent / f"{predictions_path.stem}.numeric_labels.csv"
