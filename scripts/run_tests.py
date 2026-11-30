@@ -7,6 +7,10 @@ import subprocess
 import sys
 from uuid import uuid4
 
+# The project uses a src/ layout; this script is invoked by file path, so the
+# repository root is not automatically on sys.path for its package imports.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from agentomics.cli.docker_utils import (
     build_development_image,
     run_python_in_docker,
