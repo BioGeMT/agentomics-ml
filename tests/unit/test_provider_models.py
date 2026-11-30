@@ -38,7 +38,7 @@ def test_planning_agent_asks_for_high_reasoning(monkeypatch, create_provider, mo
     if isinstance(provider, CodexProvider):
         # The Codex Responses API carries reasoning effort as a model setting,
         # rather than the generic `thinking` request parameter.
-        assert agent.model_settings["openai_reasoning_effort"] == "high"
+        assert model_settings["openai_reasoning_effort"] == "high"
     else:
         assert parameters.thinking == "high"
 
