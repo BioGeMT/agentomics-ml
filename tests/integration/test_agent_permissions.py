@@ -143,4 +143,4 @@ def test_python_tool_rejects_scripts_outside_current_iteration(
 
     result = run_python_tool.function(python_file_path=str(outside_script))
 
-    assert "must be inside the current iteration directory" in result
+    assert f"must be inside {initialized_run_config.current_iteration_dir}" in result
