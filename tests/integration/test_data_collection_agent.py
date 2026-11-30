@@ -94,6 +94,25 @@ def test_collection_fails_when_no_review_accepts_and_keeps_the_downloads(initial
     assert not (initialized_data_module_config.collected_data_dir / DataCollectionStep.output_filename).exists()
 
 
+def test_each_collection_and_each_review_writes_a_trace_in_the_order_they_ran(initialized_data_module_config, download_file_tool, monkeypatch):
+    mock_downloads(monkeypatch, {f"{URL}/a.csv": b"a" * 100})
+    review_count = initialized_data_module_config.max_validation_retries + 1
+    with pytest.raises(StepFailed):
+        asyncio.run(DataCollectionStep(
+            initialized_data_module_config, SPEC,
+            _create_collector_model([_create_download_response(download_file_tool, "a.csv")]),
+            _create_reviewer_model([False] * review_count),
+        ).run())
+
+    # The second attempt reuses the collected-data folder.
+    asyncio.run(DataCollectionStep(initialized_data_module_config, SPEC, _create_collector_model([]), _create_reviewer_model([True])).run())
+
+    traces = sorted(initialized_data_module_config.traces_dir.iterdir())
+    agent_names = [path.stem.split("_", 1)[1] for path in traces]
+    assert agent_names == ["collection", *["review"] * review_count, "collection", "review"]
+    assert all(path.stat().st_size > 0 for path in traces)
+
+
 def test_finished_collection_is_not_collected_again(initialized_data_module_config, download_file_tool, monkeypatch):
     mock_downloads(monkeypatch, {f"{URL}/a.csv": b"a" * 100})
     collector_model = _create_collector_model([_create_download_response(download_file_tool, "a.csv")])

@@ -2,8 +2,10 @@ import traceback
 import datetime
 import string
 import random
+from pathlib import Path
 
-from pydantic_ai import Agent, capture_run_messages
+from pydantic import TypeAdapter
+from pydantic_ai import Agent, CallToolsNode, ModelRequestNode, capture_run_messages
 from pydantic_ai.usage import UsageLimits
 from pydantic_ai.messages import (
     ModelMessage,
@@ -20,8 +22,14 @@ import weave
 from agentomics.utils.exceptions import AgentRunFailed
 from agentomics.utils.printing_utils import pretty_print_node
 
+_MESSAGE_ADAPTER = TypeAdapter(ModelMessage)
+
+
 @weave.op(call_display_name=lambda call: f"Agent Step - {call.inputs['output_type'].__name__ if call.inputs.get('output_type', None) else call.inputs['agent']._output_type.__name__}")
-async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_history: list | None, output_type = None, verbose: bool = True, deps=None):
+async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_history: list | None, trace_path: Path, output_type = None, verbose: bool = True, deps=None):
+    # exist_ok=False: fail instead of accidentally deleting an existing trace, and
+    # to keep the assumption that each run starts from an empty trace.
+    trace_path.touch(exist_ok=False)
     with capture_run_messages() as messages:
         try:
             async with agent.iter(
@@ -34,6 +42,7 @@ async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_hist
                 async for node in agent_run:
                     if(verbose):
                         pretty_print_node(node)
+                    _append_to_trace(trace_path, node)
                 return agent_run.result.all_messages(), agent_run.result.output
 
         except Exception as e:
@@ -47,6 +56,20 @@ async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_hist
                 context_messages=messages,
                 exception_trace=trace,
             )
+
+
+def _append_to_trace(trace_path: Path, node) -> None:
+    """Appends the node's request or model response to the trace, one JSON line each."""
+    if isinstance(node, ModelRequestNode):
+        message = node.request
+    elif isinstance(node, CallToolsNode):
+        message = node.model_response
+    else:
+        # Other nodes add no message
+        return
+    with trace_path.open("ab") as trace:
+        trace.write(_MESSAGE_ADAPTER.dump_json(message) + b"\n")
+
 
 def fabricate_final_result_messages(structured_output, model_name):
     if hasattr(structured_output, "model_dump"):

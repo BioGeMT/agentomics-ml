@@ -1,6 +1,13 @@
+import asyncio
 import shlex
 from pathlib import Path
 
+import pydantic_ai.models
+from pydantic_ai import Agent
+from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.models.function import FunctionModel
+
+from agentomics.agents.agent_utils import run_agent
 from agentomics.tools.tool_registry import create_tools
 from agentomics.utils.config import Config
 
@@ -59,6 +66,23 @@ def test_agent_cannot_write_outside_current_step_directory(
 
     assert "Command failed" in result
     assert not forbidden_path.exists()
+
+
+def test_agent_cannot_modify_its_trace(
+    initialized_run_config,
+    bash_tool,
+    monkeypatch,
+):
+    monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", True)
+    agent = Agent(FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart("done")])))
+    trace_path = initialized_run_config.traces_dir(0) / "data_exploration.jsonl"
+    asyncio.run(run_agent(agent, "go", max_steps=5, message_history=None, verbose=False, trace_path=trace_path))
+    trace_before = trace_path.read_bytes()
+
+    result = bash_tool.function(f"echo tampered >> {shlex.quote(str(trace_path))}")
+
+    assert "Command failed" in result
+    assert trace_path.read_bytes() == trace_before
 
 
 def test_agent_environment_excludes_api_keys(

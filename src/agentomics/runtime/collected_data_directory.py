@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
@@ -23,6 +24,7 @@ _MANIFEST_ADAPTER = TypeAdapter(list[ManifestEntry])
 
 def initialize_collected_data_directory(config: DataModuleConfig) -> None:
     config.collected_data_dir.mkdir(parents=True, exist_ok=True)
+    config.traces_dir.mkdir(exist_ok=True)
     if not config.manifest_path.exists():
         _save_manifest(config, [])
 
@@ -110,6 +112,10 @@ def discard_from_collected_data_directory(config: DataModuleConfig, path: str) -
 def append_data_collection_review(config: DataModuleConfig, review: BaseModel) -> None:
     with config.reviews_path.open("a", encoding="utf-8") as file:
         file.write(review.model_dump_json() + "\n")
+
+
+def get_timestamped_trace_path(config: DataModuleConfig, agent_name: str) -> Path:
+    return config.traces_dir / f"{datetime.now():%Y%m%d-%H%M%S-%f}_{agent_name}.jsonl"
 
 
 def _get_manifest_path(config: DataModuleConfig, path: Path) -> str:

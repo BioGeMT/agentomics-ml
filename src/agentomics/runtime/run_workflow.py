@@ -153,7 +153,7 @@ def run_workflow(arguments: argparse.Namespace) -> int:
     try:
         agent_id = _resolve_agent_id()
         _configure_runtime_environment(arguments, agent_id)
-        prepare_codex_credentials(CONTAINER_CODEX_DIRECTORY)
+        prepare_codex_credentials(Path(CONTAINER_CODEX_DIRECTORY))
         _prepare_fork(arguments, agent_id, workspace_directory)
         if arguments.use_provisioning_key:
             temporary_key_hash = _create_temporary_api_key(arguments.spend_limit)

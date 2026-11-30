@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -49,9 +50,12 @@ def create_paper_qa_tool(config: Config) -> Tool[Any]:
             ),
             retries={"output": config.max_validation_retries, "tools": config.max_tool_retries},
         )
+        # The reader can run several times per step, so each run's trace name has its start time.
+        trace_path = config.traces_dir(ctx.deps["iteration"]) / f"{ctx.deps['step_id']}.paper_qa.{datetime.now():%Y%m%d-%H%M%S-%f}.jsonl"
         try:
             _, answer = await run_agent(
                 agent=reader, user_prompt=question, max_steps=2 * config.paper_qa_max_tool_calls, message_history=None,
+                trace_path=trace_path,
             )
         except AgentRunFailed as error:
             raise ModelRetry("Paper reading failed; ask again, ask a narrower question, or continue without it.") from error
