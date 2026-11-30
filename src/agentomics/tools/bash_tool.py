@@ -4,16 +4,16 @@ import threading
 import shlex
 import os
 import time
+from pathlib import Path
 
 from pydantic_ai import Tool
-from agentomics.utils.config import Config
 from agentomics.utils.text_processing_utils import collapse_repeated_lines, concise_output
 
 
 class BashProcess:
-    def __init__(self, config: Config, timeout=60):
+    def __init__(self, working_dir: Path, timeout=60):
         self.locked = threading.Lock()
-        self.config = config
+        self.working_dir = working_dir
         self.timeout = timeout
         self.agent_env = self.filter_agent_env_vars()
     
@@ -39,7 +39,7 @@ class BashProcess:
                     "text": True,
                     "env": self.agent_env,
                     "errors": "replace",  # handle invalid UTF-8 bytes
-                    "cwd": str(self.config.current_step_dir)
+                    "cwd": str(self.working_dir)
                 }
 
                 result = subprocess.run(
@@ -75,10 +75,10 @@ class BashProcess:
         output = collapse_repeated_lines(output).strip()
         return concise_output(output)
 
-def create_bash_tool(config: Config):
+def create_bash_tool(working_dir: Path, environment_path: Path, agent_user: str, timeout: int):
         bash = BashProcess(
-            config=config,
-            timeout=config.bash_tool_timeout,
+            working_dir=working_dir,
+            timeout=timeout,
         )
 
         def _bash(command: str):
@@ -100,10 +100,9 @@ def create_bash_tool(config: Config):
                 command: A valid bash command.
             """  
             start_time = time.time()
-            env_path = config.shared_environment_path
             command_parsed = shlex.quote(command)
-            command = f"conda run -p {env_path} --no-capture-output bash -c {command_parsed}"
-            command = f"runuser -u {config.AGENT_USER} -- {command}"
+            command = f"conda run -p {environment_path} --no-capture-output bash -c {command_parsed}"
+            command = f"runuser -u {agent_user} -- {command}"
             out = bash.run(command)
             timer_msg = f"\n[Tool call took {time.time() - start_time:.1f} seconds]"
             return out + timer_msg

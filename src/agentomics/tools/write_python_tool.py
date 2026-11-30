@@ -2,10 +2,9 @@ import traceback
 import time
 from pydantic_ai import Tool
 from pathlib import Path
-from agentomics.utils.config import Config
 
 
-def create_write_python_tool(config: Config):
+def create_write_python_tool(working_dir: Path):
     def _write_python(code: str, file_path: str):
         """
         A tool to write python code into a single file.
@@ -24,7 +23,7 @@ def create_write_python_tool(config: Config):
         start_time = time.time()
         
         # Check if the file_path points to the current step working directory.
-        necessary_prefix = str(config.current_step_dir.resolve())
+        necessary_prefix = str(working_dir.resolve())
         if not str(Path(file_path).resolve()).startswith(necessary_prefix):
             return f"Error: file_path must start with {necessary_prefix}. Provided: {file_path}"
         
