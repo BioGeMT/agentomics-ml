@@ -96,7 +96,12 @@ def test_run_metrics_sum_tokens_over_all_steps_of_the_iteration():
     )
 
     assert values == {
-        "input_tokens": 500, "output_tokens": 50, "tool_calls": 5, "cost": 0.75, "duration": 60.5, "failed": 0,
+        "usage/input_tokens": 500,
+        "usage/output_tokens": 50,
+        "usage/tool_calls": 5,
+        "usage/cost": 0.75,
+        "usage/duration": 60.5,
+        "iteration/failed": 0,
     }
 
 
@@ -107,7 +112,7 @@ def test_run_metrics_flag_a_failed_iteration():
         token_usage={},
     )
 
-    assert values["failed"] == 1
+    assert values["iteration/failed"] == 1
 
 
 def test_run_metrics_cost_is_unknown_when_any_model_call_had_no_price():
@@ -120,7 +125,7 @@ def test_run_metrics_cost_is_unknown_when_any_model_call_had_no_price():
         },
     )
 
-    assert math.isnan(values["cost"])
+    assert math.isnan(values["usage/cost"])
 
 
 @pytest.mark.parametrize(
