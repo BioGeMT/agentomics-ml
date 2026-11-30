@@ -42,6 +42,11 @@ class MLTask(ABC):
         """Optional task-specific context appended to the dataset description."""
         return ""
 
+    @abstractmethod
+    def split_layout_description(self) -> str:
+        """Describe the files and layout expected in a dataset split."""
+        raise NotImplementedError
+
     def split_instructions(self) -> tuple[str, str]:
         """Optional validation and mini-train instructions for the split agent."""
         return "", ""
@@ -55,6 +60,12 @@ class MLTask(ABC):
 
 class TabularMLTask(MLTask):
     """Prepare and score one label row and one prediction row per sample."""
+
+    def split_layout_description(self) -> str:
+        return (
+            f"Each split contains data in input/ and labels keyed by id in {self.reference_filename}. "
+            "The input/ interface stays fixed."
+        )
 
     @abstractmethod
     def score(self, labels: pd.DataFrame, predictions: pd.DataFrame) -> dict[str, float]:
