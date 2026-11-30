@@ -182,4 +182,8 @@ def test_run_metrics_are_logged_to_wandb_under_usage_and_iteration_prefixes_with
         "usage/model_training/output_tokens": 5,
         "usage/model_training/tool_calls": 4,
         "usage/model_training/cost": 0.5,
+        "usage/model_training/input_tokens_total": 200,
+        "usage/model_training/output_tokens_total": 10,
+        "usage/model_training/tool_calls_total": 8,
+        "usage/model_training/cost_total": 1.0,
     }

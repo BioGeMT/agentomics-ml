@@ -80,11 +80,11 @@ def log_run_metrics(iteration, iteration_state, usage):
     if not is_wandb_active():
         return values
     payload = dict(values)
-    for key, value in values.items():
-        payload[f'{key}_total'] = wandb.run.summary.get(f'{key}_total', 0) + value
     for step_id, step_usage in usage.items():
         for name, value in _usage_values([step_usage]).items():
             payload[f'usage/{step_id}/{name}'] = value
+    for key, value in list(payload.items()):
+        payload[f'{key}_total'] = wandb.run.summary.get(f'{key}_total', 0) + value
     wandb.log(payload, step=iteration)
     return values
 
