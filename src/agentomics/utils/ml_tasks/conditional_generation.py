@@ -7,6 +7,7 @@ from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.datasets.generation_manifest import (
     PREDICTIONS_FILE_NAME,
     REFERENCES_FILE_NAME,
+    REQUESTS_FILE_NAME,
     ManifestRecord,
     output_count,
     read_manifest,
@@ -133,10 +134,11 @@ class ConditionalGenerationTask(MLTask):
         )
         return self.get_scorer(metadata).score(split, predictions_path, predictions, metadata)
 
-    def get_task_knowledge(self, metadata: dict) -> str:
+    def split_layout_description(self) -> str:
         return (
-            "Conditional generation splits contain input/requests.jsonl and may contain references.jsonl "
-            "alongside input/. Reference samples link to requests by request_id. Each record stores "
+            f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and may contain {self.reference_filename} "
+            f"alongside {INPUT_DIR_NAME}/. Keep request payloads inside {INPUT_DIR_NAME}/. "
+            "Reference samples link to requests by request_id. Each record stores "
             "its payload as an inline value or a relative path with an optional record_key."
         )
 

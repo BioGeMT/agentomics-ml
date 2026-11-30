@@ -29,13 +29,6 @@ def get_system_prompt(config: Config):
     )
 
     task = get_task(config.task_type)
-    split_contract = (
-        "Each split contains input/requests.jsonl and may provide references.jsonl alongside input/. "
-        "Keep all request payloads inside input/. Inference receives only input/."
-        if task.uses_request_manifests else
-        "Each split contains input/ and labels.csv. The input/ interface stays fixed. "
-        "Inference receives only input/ and must not depend on labels.csv."
-    )
     #TODO don't limit your models and training concepts because of the lack of GPU
     return f"""
     Your goal is to create a robust machine learning model that will generalize to new unseen data. Use tools and follow instructions to reach this goal.
@@ -58,7 +51,8 @@ def get_system_prompt(config: Config):
     Dataset paths:
     {dataset_paths}
     Split folder contract:
-    - {split_contract}
+    - {task.split_layout_description()}
+    - The inference script receives only input/ from the split.
     - Split directories also contain a mini_train/ folder used for automatic system validation and quick development runs. Generated scripts must not hard-code mini_train paths; use the provided CLI data arguments instead.
 
     Dataset knowledge:
