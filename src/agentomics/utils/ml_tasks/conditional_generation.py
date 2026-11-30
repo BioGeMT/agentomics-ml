@@ -14,7 +14,12 @@ from agentomics.datasets.generation_manifest import (
     validate_output_counts,
 )
 from agentomics.datasets.generation_payloads import validate_output_requirements, validate_payloads
-from agentomics.datasets.generation_split import GenerationSplit, read_generation_requests, read_generation_split
+from agentomics.datasets.generation_split import (
+    GenerationSplit,
+    read_generation_requests,
+    read_generation_split,
+    request_selection_instructions,
+)
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
@@ -140,6 +145,16 @@ class ConditionalGenerationTask(MLTask):
             f"alongside {INPUT_DIR_NAME}/. Keep request payloads inside {INPUT_DIR_NAME}/. "
             "Reference samples link to requests by request_id. Each record stores "
             "its payload as an inline value or a relative path with an optional record_key."
+        )
+
+    def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
+        instructions = request_selection_instructions(train_split_path)
+        if mini_train_only:
+            return instructions
+        return (
+            f"{instructions}\n"
+            "Partition the original request IDs into disjoint train and validation sets. "
+            "Select mini_train request IDs from the new train split."
         )
 
     def inference_output_description(self, metadata: dict) -> str:

@@ -1,5 +1,6 @@
 """Read and materialize request-based dataset splits."""
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +14,32 @@ from agentomics.datasets.generation_manifest import (
     write_manifest,
 )
 from agentomics.datasets.generation_payloads import copy_payloads, validate_payloads
+
+_REQUEST_SELECTION = "request_ids.json"
+
+
+def request_selection_instructions(train_split_path: Path) -> str:
+    request_manifest = train_split_path / INPUT_DIR_NAME / REQUESTS_FILE_NAME
+    return (
+        f"For each new split, write {_REQUEST_SELECTION} in its folder as a nonempty JSON array "
+        f"of unique request IDs from {request_manifest}. "
+        "Agentomics writes the final manifests and payload files."
+    )
+
+
+def read_request_selection(split_path: Path, step_dir: Path) -> set[str]:
+    """Read the IDs submitted by the split agent from a direct child of the step directory."""
+    selection = split_path / _REQUEST_SELECTION
+    step_dir = step_dir.resolve()
+    if split_path.is_symlink() or split_path.parent.resolve() != step_dir or selection.is_symlink():
+        raise ValueError(f"Write {selection.name} directly in {step_dir}/{split_path.name}/")
+    ids = json.loads(selection.read_text(encoding="utf-8"))
+    if not isinstance(ids, list) or not ids or any(not isinstance(item, str) for item in ids):
+        raise ValueError(f"{selection}: expected a nonempty JSON array of request IDs")
+    unique_ids = set(ids)
+    if len(ids) != len(unique_ids):
+        raise ValueError(f"{selection}: request IDs must be unique")
+    return unique_ids
 
 
 @dataclass(frozen=True)
