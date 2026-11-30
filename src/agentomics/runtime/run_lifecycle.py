@@ -83,7 +83,7 @@ async def _run_iteration(config: Config, iteration: int, default_model: Model, i
         step.on_iteration_end(iteration)
 
     iteration_state = load_iteration_state(config.current_iteration_dir)
-    log_run_metrics(iteration=iteration, iteration_state=iteration_state, token_usage=read_trace_usage(config.traces_dir(iteration)))
+    log_run_metrics(iteration=iteration, iteration_state=iteration_state, usage=read_trace_usage(config.traces_dir(iteration)))
     log_files(config, iteration=iteration)
 
     archive_current_iteration(config, iteration)

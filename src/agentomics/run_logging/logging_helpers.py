@@ -71,9 +71,9 @@ def _usage_values(usages):
         ),
     }
 
-def log_run_metrics(iteration, iteration_state, token_usage):
+def log_run_metrics(iteration, iteration_state, usage):
     values = {
-        **{f'usage/{name}': value for name, value in _usage_values(token_usage.values()).items()},
+        **{f'usage/{name}': value for name, value in _usage_values(usage.values()).items()},
         'usage/duration': float(iteration_state['ended_at']) - float(iteration_state['started_at']),
         'iteration/failed': int(iteration_state['status'] != 'success'),
     }
@@ -82,8 +82,8 @@ def log_run_metrics(iteration, iteration_state, token_usage):
     payload = dict(values)
     for key, value in values.items():
         payload[f'{key}_total'] = wandb.run.summary.get(f'{key}_total', 0) + value
-    for step_id, usage in token_usage.items():
-        for name, value in _usage_values([usage]).items():
+    for step_id, step_usage in usage.items():
+        for name, value in _usage_values([step_usage]).items():
             payload[f'usage/{step_id}/{name}'] = value
     wandb.log(payload, step=iteration)
     return values
