@@ -73,6 +73,7 @@ class ValidationEvaluationStep(AgentomicsStep):
                 metrics=output.metrics,
                 iteration=iteration,
                 task_type=self.config.task_type,
+                val_metric=self.config.val_metric,
             )
             log_new_best(iteration=iteration, is_new_best=output.is_new_best)
 

@@ -40,7 +40,7 @@ def log_serial_metrics(prefix, task_type, metrics=None, iteration=None, step_met
         payload[step_metric] = iteration
         wandb.log(payload)
 
-def log_iteration_metrics(metrics, iteration, task_type):
+def log_iteration_metrics(metrics, iteration, task_type, val_metric):
     for prefix in ("validation", "train"):
         split_metrics = {
             key.split("/", maxsplit=1)[1]: value
@@ -53,11 +53,40 @@ def log_iteration_metrics(metrics, iteration, task_type):
             metrics=split_metrics or None,
             iteration=iteration,
         )
-
-def log_iteration_duration(iteration, duration):
+    value = metrics.get(f'validation/{val_metric}', math.nan)
     if not is_wandb_active():
-        return
-    wandb.log({'duration':duration}, step=iteration)
+        return value
+    wandb.log({'iteration/val_metric': value}, step=iteration)
+    return value
+
+def _usage_values(usages):
+    usages = list(usages)
+    return {
+        'input_tokens': sum(usage['input_tokens'] for usage in usages),
+        'output_tokens': sum(usage['output_tokens'] for usage in usages),
+        'tool_calls': sum(usage['tool_calls'] for usage in usages),
+        'cost': (
+            math.nan if any(usage['unpriced_requests'] for usage in usages)
+            else sum(usage['cost'] for usage in usages)
+        ),
+    }
+
+def log_run_metrics(iteration, iteration_state, usage):
+    values = {
+        **{f'usage/{name}': value for name, value in _usage_values(usage.values()).items()},
+        'usage/duration': float(iteration_state['ended_at']) - float(iteration_state['started_at']),
+        'iteration/failed': int(iteration_state['status'] != 'success'),
+    }
+    if not is_wandb_active():
+        return values
+    payload = dict(values)
+    for step_id, step_usage in usage.items():
+        for name, value in _usage_values([step_usage]).items():
+            payload[f'usage/{step_id}/{name}'] = value
+    for key, value in list(payload.items()):
+        payload[f'{key}_total'] = wandb.run.summary.get(f'{key}_total', 0) + value
+    wandb.log(payload, step=iteration)
+    return values
 
 def log_iteration_failure(iteration, step_id, exception_trace):
     if not is_wandb_active():
