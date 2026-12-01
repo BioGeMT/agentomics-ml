@@ -6,7 +6,7 @@ dependencies:
   - conda-pack==0.9.1
   - pandas==2.3.1
   - pillow==12.0.0
-  - jsonschema>=4.18
+  - jsonschema==4.26.0
   - matplotlib==3.8.4
   - pydantic-ai==2.66.0
   - markdownify==1.2.3
