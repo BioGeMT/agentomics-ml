@@ -5,7 +5,8 @@ import time
 import weave
 
 from agentomics.agents.prompt_builder import build_iteration_base_prompt, get_system_prompt
-from agentomics.run_logging.logging_helpers import log_files, log_iteration_duration, log_iteration_failure
+from agentomics.run_logging.logging_helpers import log_files, log_iteration_failure, log_run_metrics
+from agentomics.run_logging.trace_usage import read_trace_usage
 from agentomics.runtime.best_iteration_snapshot import update_best_iteration_snapshot
 from agentomics.runtime.conda_utils import initialize_shared_environment
 from agentomics.runtime.git_checkpoints import commit_iteration_end
@@ -82,8 +83,7 @@ async def _run_iteration(config: Config, iteration: int, default_model: Model, i
         step.on_iteration_end(iteration)
 
     iteration_state = load_iteration_state(config.current_iteration_dir)
-    iteration_duration = float(iteration_state["ended_at"]) - float(iteration_state["started_at"])
-    log_iteration_duration(iteration=iteration, duration=iteration_duration)
+    log_run_metrics(iteration=iteration, iteration_state=iteration_state, usage=read_trace_usage(config.traces_dir(iteration)))
     log_files(config, iteration=iteration)
 
     archive_current_iteration(config, iteration)
