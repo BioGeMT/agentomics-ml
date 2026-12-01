@@ -128,7 +128,7 @@ def _run_inference_container(arguments: argparse.Namespace, generation_input: Pa
     )
 
 
-def _validate_generation_input(
+def _validate_and_resolve_generation_input(
     arguments: argparse.Namespace, task, metadata: dict, require_evaluation: bool,
 ) -> tuple[Path, bool]:
     """Return the request folder to mount and whether its predictions can be scored."""
@@ -158,7 +158,7 @@ def _run_generation_in_docker(
     arguments: argparse.Namespace, task, metadata: dict, *, require_evaluation: bool = False,
 ) -> int:
     try:
-        input_dir, score = _validate_generation_input(arguments, task, metadata, require_evaluation)
+        input_dir, score = _validate_and_resolve_generation_input(arguments, task, metadata, require_evaluation)
     except (OSError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
