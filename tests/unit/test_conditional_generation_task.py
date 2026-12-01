@@ -9,8 +9,7 @@ from agentomics.cli.inference import _run_generation_in_docker
 from agentomics.datasets.dataset_preparation import check_dataset
 from agentomics.runtime.evaluate_result import get_metrics
 from agentomics.utils.metrics import Metric
-from agentomics.utils.ml_tasks import get_task, resolve_val_metric
-from agentomics.utils.ml_tasks.conditional_generation import GENERATION_SCORERS, GenerationScorer
+from agentomics.utils.ml_tasks import GENERATION_SCORERS, GenerationScorer, get_task, resolve_val_metric
 
 
 def write_manifest(path, records):
