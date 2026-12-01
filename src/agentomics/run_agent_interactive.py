@@ -34,6 +34,10 @@ from agentomics.utils.user_input import get_user_input_for_int
 console = Console()
 
 
+class ForkIterationError(ValueError):
+    """The fork has no valid iteration budget."""
+
+
 def resolve_run_arguments(arguments: argparse.Namespace) -> Config | None:
     existing_config = load_config_from_run_dir(
         arguments.workspace_dir / Config.RUN_DIRNAME,
@@ -47,6 +51,25 @@ def resolve_run_arguments(arguments: argparse.Namespace) -> Config | None:
                 "continue from the existing run in a different workspace."
             )
         next_iteration_index = get_next_iteration_index(existing_config)
+        if arguments.iterations is None:
+            remaining_iterations = existing_config.iterations - next_iteration_index
+            if remaining_iterations <= 0:
+                raise ForkIterationError(
+                    "The selected checkpoint has no planned iterations left. "
+                    "Add --iterations 1 to run one more iteration."
+                )
+            arguments.iterations = existing_config.iterations
+            console.print(
+                f"Continuing from the selected checkpoint "
+                f"({remaining_iterations} of {existing_config.iterations} planned iterations remaining)."
+            )
+        else:
+            if arguments.iterations <= 0:
+                raise ForkIterationError(
+                    "For a fork, --iterations must be a positive number of additional iterations."
+                )
+            arguments.iterations += next_iteration_index
+
         if arguments.dataset is not None and arguments.dataset != existing_config.dataset:
             console.print(
                 f"Warning: --dataset is ignored for forked runs. "
@@ -69,11 +92,6 @@ def resolve_run_arguments(arguments: argparse.Namespace) -> Config | None:
             arguments.trace_analysis_model or existing_config.trace_analysis_model_name
         )
         arguments.provider = arguments.provider or existing_config.provider_name
-        arguments.iterations = (
-            existing_config.iterations
-            if arguments.iterations is None
-            else next_iteration_index + arguments.iterations
-        )
         arguments.tags = arguments.tags if arguments.tags is not None else existing_config.tags
         arguments.split_allowed_iterations = (
             existing_config.split_allowed_iterations
@@ -146,9 +164,7 @@ def _resolve_interactive_parameters(
     return dataset, model_name, iterations
 
 
-def run_agent_interactive(arguments: argparse.Namespace) -> int:
-    existing_config = resolve_run_arguments(arguments)
-
+def run_agent_interactive(arguments: argparse.Namespace, existing_config: Config | None) -> int:
     if arguments.list_datasets:
         console.print("Available Datasets", style="cyan")
         print_datasets_table(get_all_datasets_info(arguments.datasets_dir))

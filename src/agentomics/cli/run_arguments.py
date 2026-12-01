@@ -50,8 +50,9 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> None:
         "--iterations",
         type=int,
         help=(
-            "Maximum agent iterations; with --fork-from-run, the value is the "
-            "number of additional iterations from the fork point"
+            "Maximum agent iterations. For a fork, specify a positive number of "
+            "additional iterations from the selected checkpoint. Required when "
+            "the checkpoint has no planned iterations left."
         ),
     )
     run_arguments.add_argument(

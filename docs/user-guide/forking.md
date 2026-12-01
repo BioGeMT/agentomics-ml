@@ -26,13 +26,16 @@ a new `outputs/<agent_id>/` directory, leaving the source run untouched.
 
 ## Choosing a Checkpoint
 
-By default, the fork starts from the latest checkpoint (the end of the last completed iteration). You can pick an earlier point with `--fork-from-step` and/or `--fork-from-iteration`:
+By default, the fork starts from the latest checkpoint, which can be a
+completed step or the end of an iteration. Use `--fork-from-step` and
+`--fork-from-iteration` to select an earlier checkpoint:
 
 ```bash
-# Fork from the end of iteration 2
-agentomics-run --fork-from-run outputs/my_run --fork-from-iteration 2
+# Fork from the end of iteration 2 and run one more iteration
+agentomics-run --fork-from-run outputs/my_run --fork-from-iteration 2 \
+  --fork-from-step end --iterations 1
 
-# Fork from after the data_split step in iteration 1
+# Continue from the data_split step in iteration 1
 agentomics-run --fork-from-run outputs/my_run \
   --fork-from-iteration 1 \
   --fork-from-step data_split
@@ -42,9 +45,14 @@ If `--fork-from-iteration` is omitted, the most recent iteration for the given s
 
 ## Iteration Counting
 
-When `--iterations` is passed to a fork, it means **N additional iterations from the fork point**, not a total. If the source run completed 4 iterations and you pass `--iterations 2`, the fork will run iterations 4 and 5 (total 6).
+Use `--iterations <n>` with a positive number to schedule **additional iterations
+from the selected checkpoint**. For example, a fork that keeps four completed
+iterations and uses `--iterations 2` has a new limit of six iterations.
 
-If `--iterations` is omitted, the source run's original total is reused.
+Omit `--iterations` to continue up to the source run's saved iteration limit.
+For example, a checkpoint after three completed iterations in a five-iteration
+run has two iterations left. If the selected checkpoint has no planned
+iterations left, you must supply `--iterations`.
 
 The same relative semantics apply to `--split-allowed-iterations` and `--exploration-iterations`.
 
@@ -56,7 +64,7 @@ Most run options are **optional** when forking — omitting them reuses the valu
 |--------|------------------|
 | `--model` | Inherited if omitted |
 | `--provider` | Inherited if omitted |
-| `--iterations` | Relative increment if provided; source total if omitted |
+| `--iterations` | Additional iterations from the selected checkpoint. Required when there are no planned iterations left. |
 | `--split-allowed-iterations` | Relative increment if provided; inherited if omitted |
 | `--exploration-iterations` | Relative increment if provided; inherited if omitted |
 | `--run-python-timeout` | Inherited if omitted |

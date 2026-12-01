@@ -12,7 +12,7 @@ the container. See [Installation](../getting-started/installation.md).
 | `--model <name>` | LLM model to use | Interactive selection |
 | `--provider <name>` | Provider to use when multiple providers are configured | Prompted if multiple providers are available in an interactive terminal |
 | `--dataset <name>` | Dataset name | Interactive selection |
-| `--iterations <n>` | Number of iterations | Prompted in interactive mode (default 5) |
+| `--iterations <n>` | Maximum iterations for a new run, or additional iterations for a fork | New runs default to 5. Forks use the remaining iterations from the source run's plan, if any. |
 | `--val-metric <metric>` | Validation metric to optimize | Task-based default (`AUROC` for classification, `MAE` for regression) |
 | `--task-type <classification\|regression>` | Task type to use while preparing the selected raw dataset | Dataset config or interactive preparation prompt |
 | `--timeout <seconds>` | Time limit for entire run | None |
@@ -66,7 +66,11 @@ For Docker and Ollama setup, see [Installation](../getting-started/installation.
 | `--fork-from-iteration <n>` | Iteration number to fork from (default: latest). Only used with `--fork-from-run`. |
 | `--fork-from-step <step>` | Step ID to fork from, e.g. `data_split` or `model_training` (default: latest checkpoint). Only used with `--fork-from-run`. |
 
-When `--iterations`, `--split-allowed-iterations`, or `--exploration-iterations` are provided alongside `--fork-from-run`, they are interpreted as *additional* iterations from the fork point rather than absolute totals.
+For a fork, `--iterations <n>` schedules `n` additional iterations from the
+selected checkpoint. Use a positive number. If the checkpoint has no planned
+iterations left, `--iterations` is required. Otherwise, you can omit it to run
+the remaining iterations. When supplied, `--split-allowed-iterations` and
+`--exploration-iterations` are also relative to the selected checkpoint.
 
 See [Forking a Run](../user-guide/forking.md) for a full guide and examples.
 
