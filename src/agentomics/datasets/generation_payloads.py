@@ -3,7 +3,7 @@
 import json
 import shutil
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -11,7 +11,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 from PIL import Image
-from referencing import Registry
+from referencing import Registry, Resource
 from referencing.exceptions import Unresolvable
 from referencing.jsonschema import DRAFT202012
 
@@ -65,11 +65,19 @@ def _get_format(name: str) -> FileFormat:
     return FILE_FORMATS[name]
 
 
-def _schema_references(schema: dict | bool) -> Iterator[str]:
-    if isinstance(schema, dict) and "$ref" in schema:
-        yield schema["$ref"]
-    for subschema in DRAFT202012.subresources_of(schema):
-        yield from _schema_references(subschema)
+def _validate_schema_references(resource: Resource, resolver) -> None:
+    # Each subschema resolves its references against its own $id, as a validator does.
+    resolver = resolver.in_subresource(resource)
+    if isinstance(resource.contents, dict):
+        for keyword in ("$ref", "$dynamicRef"):
+            if keyword in resource.contents:
+                reference = resource.contents[keyword]
+                try:
+                    resolver.lookup(reference)
+                except Unresolvable as error:
+                    raise ValueError(f"output_schema reference {reference!r} does not resolve within the schema") from error
+    for subresource in resource.subresources():
+        _validate_schema_references(subresource, resolver)
 
 
 def validate_output_requirements(metadata: dict) -> None:
@@ -83,12 +91,8 @@ def validate_output_requirements(metadata: dict) -> None:
             Draft202012Validator.check_schema(schema)
         except SchemaError as error:
             raise ValueError(f"invalid output_schema: {error.message}") from error
-        resolver = Registry().resolver_with_root(DRAFT202012.create_resource(schema))
-        for reference in _schema_references(schema):
-            try:
-                resolver.lookup(reference)
-            except Unresolvable as error:
-                raise ValueError(f"output_schema reference {reference!r} does not resolve within the schema") from error
+        resource = DRAFT202012.create_resource(schema)
+        _validate_schema_references(resource, Registry().resolver_with_root(resource))
     for field in ("output_width", "output_height"):
         if field in metadata:
             if file_format is None or not file_format.has_dimensions:
