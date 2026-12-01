@@ -38,8 +38,7 @@ from agentomics.datasets.label_processing import (
     load_split_label_dfs,
 )
 from agentomics.runtime.filesystem import create_absolute_symlink, find_symlinks_in_dir, remove_path
-from agentomics.utils.ml_tasks import MLTask, get_task
-from agentomics.utils.ml_tasks.conditional_generation import ConditionalGenerationTask
+from agentomics.utils.ml_tasks import ConditionalGenerationTask, MLTask, get_task
 
 console = Console()
 
