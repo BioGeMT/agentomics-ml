@@ -172,8 +172,6 @@ class DataSplitStep(AgentomicsAgenticStep):
         return train_ids, val_ids, mini_ids
 
     def _materialize_generation_splits(self, task, selections: dict[Path, set[str]]) -> None:
-        if not selections:
-            return
         source = task.validate_split(self.config.dataset_dir / TRAIN_SPLIT, self.config.task_metadata)
         with tempfile.TemporaryDirectory(dir=self.config.current_step_dir) as temporary_dir:
             staging = Path(temporary_dir)
@@ -239,13 +237,7 @@ class DataSplitStep(AgentomicsAgenticStep):
             if train_path.parent != val_path.parent or train_path.parent != mini_train_path.parent:
                 raise ModelRetry("Train, validation, and mini_train split folders must be in the same directory.")
             generated_split_paths = self._get_generated_split_paths(result)
-            if task.uses_request_manifests:
-                ids_by_name = {TRAIN_SPLIT: train_ids, VALIDATION_SPLIT: val_ids, MINI_TRAIN_SPLIT: mini_train_ids}
-                try:
-                    self._materialize_generation_splits(task, {path: ids_by_name[path.name] for path in generated_split_paths})
-                except (ValueError, OSError) as exc:
-                    raise ModelRetry(str(exc)) from exc
-            else:
+            if not task.uses_request_manifests:
                 for split_path in generated_split_paths:
                     self.validate_generated_split(split_path, self.config.dataset_dir)
             if not generated_split_paths:
@@ -263,6 +255,11 @@ class DataSplitStep(AgentomicsAgenticStep):
         generated_split_paths = self._get_generated_split_paths(output)
         if not generated_split_paths:
             return output
+        task = get_task(self.config.task_type)
+        if task.uses_request_manifests:
+            self._materialize_generation_splits(task, {
+                path: read_request_selection(path, self.config.current_step_dir) for path in generated_split_paths
+            })
         is_mini_train_only = self._is_mini_train_only()
         if is_mini_train_only:
             for split_name in [TRAIN_SPLIT, VALIDATION_SPLIT]:
