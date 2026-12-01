@@ -96,8 +96,7 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             docker.reset_mock()
 
             arguments.wandb_prefix = None
-            with self.assertRaisesRegex(ValueError, r"references\.jsonl: required reference manifest is missing"):
-                _run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True)
+            self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True), 1)
             docker.assert_not_called()
 
     def test_registered_scorer_can_evaluate_without_references(self):
