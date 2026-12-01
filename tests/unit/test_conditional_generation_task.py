@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import tempfile
 import unittest
 from argparse import Namespace
@@ -80,10 +81,14 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             iteration_dir=Path("best"), artifacts_dir=None, label_col=None, all_iterations=False,
             cpu_only=True, image="test", wandb_prefix=None,
         )
-        with patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker:
+        with (
+            patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker,
+            patch.dict(os.environ, {"HTTPS_PROXY": "http://proxy.example:80"}),
+        ):
             self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata), 0)
 
         model, evaluation = [call.kwargs for call in docker.call_args_list]
+        self.assertIn("HTTPS_PROXY", evaluation["docker_arguments"])
         self.assertIn(f"type=bind,src={split}/input,dst=/inference-input/input,readonly", model["mounts"])
         self.assertFalse(any(f"src={split}," in mount for mount in model["mounts"]))
         self.assertIn(f"type=bind,src={split},dst=/evaluation-split,readonly", evaluation["mounts"])
