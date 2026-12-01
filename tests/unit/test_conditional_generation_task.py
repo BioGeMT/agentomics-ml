@@ -102,7 +102,11 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not resolve within the schema"):
             self.task.prepare_metadata({**self.metadata, "output_schema": {"$ref": "https://example.org/schema.json"}})
 
-        local_schema = {"$ref": "#/$defs/answer", "$defs": {"answer": {"type": "string"}}}
+        local_schema = {
+            "$ref": "#/$defs/answer",
+            "$defs": {"answer": {"type": "string"}},
+            "examples": [{"$ref": "https://example.org/schema.json"}],
+        }
         prepared = self.task.prepare_metadata({**self.metadata, "output_schema": local_schema})
         self.assertEqual(prepared["output_schema"], local_schema)
 

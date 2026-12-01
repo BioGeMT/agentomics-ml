@@ -65,15 +65,11 @@ def _get_format(name: str) -> FileFormat:
     return FILE_FORMATS[name]
 
 
-def _schema_references(schema: object) -> Iterator[str]:
-    if isinstance(schema, dict):
-        if isinstance(schema.get("$ref"), str):
-            yield schema["$ref"]
-        for value in schema.values():
-            yield from _schema_references(value)
-    elif isinstance(schema, list):
-        for value in schema:
-            yield from _schema_references(value)
+def _schema_references(schema: dict | bool) -> Iterator[str]:
+    if isinstance(schema, dict) and "$ref" in schema:
+        yield schema["$ref"]
+    for subschema in DRAFT202012.subresources_of(schema):
+        yield from _schema_references(subschema)
 
 
 def validate_output_requirements(metadata: dict) -> None:
