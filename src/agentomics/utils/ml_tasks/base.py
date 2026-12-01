@@ -36,7 +36,10 @@ class MLTask(ABC):
         raise NotImplementedError
 
     def validate_collection_classes(self, classes: list[str] | None) -> None:
-        """Apply optional class-list rules for data collection."""
+        """Apply optional class-list rules for data collection.
+
+        Raise `ValueError` if the supplied classes violate the task's rules.
+        """
 
     def get_task_knowledge(self, metadata: dict) -> str:
         """Optional task-specific context appended to the dataset description."""
@@ -53,18 +56,34 @@ class MLTask(ABC):
         raise NotImplementedError
 
     def split_instructions(self) -> tuple[str, str]:
-        """Optional validation and mini-train instructions for the split agent."""
+        """Optional task-specific instructions for the split agent.
+        Returns a tuple of (validation instructions, mini-train instructions).
+        """
         return "", ""
 
     def get_plot_data(
         self, labeled: pd.DataFrame, predictions: pd.DataFrame, metadata: dict,
     ) -> dict[str, tuple[pd.Series, pd.Series]]:
-        """Return reference and prediction pairs keyed by report plot name."""
+        """Prepare plot data for one split in the final report.
+
+        Return a dictionary keyed by registered plot name, such as `roc` or
+        `pred_vs_actual`. Each value is a pair of pandas Series containing
+        reference labels first and predictions or scores second.
+
+        The final report passes each pair to its plot renderer and includes
+        the resulting image. Return an empty dictionary to skip plots for
+        this split. Metrics and other report content are still included.
+        """
         return {}
 
 
 class TabularMLTask(MLTask):
-    """Prepare and score one label row and one prediction row per sample."""
+    """Prepare and score one label row and one prediction row per sample.
+
+    Label DataFrames contain one row per sample, keyed by `id`. Raw label
+    tables use `label`, and prepared label tables use `numeric_label`.
+    Prediction tables also use `id`, with prediction columns defined by the task.
+    """
 
     def split_layout_description(self) -> str:
         return (
