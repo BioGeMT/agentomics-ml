@@ -66,6 +66,27 @@ def test_dataset_listing_counts_requests_for_declared_generation_task(tmp_path: 
     assert info["train_rows"] == 1
 
 
+def test_interactive_preparation_of_labels_does_not_accept_conditional_generation(
+    default_dataset_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    (default_dataset_dir / "metadata.json").unlink()
+    answers = iter(["conditional_generation", "classification"])
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    metadata = prepare_dataset(
+        source_dir=default_dataset_dir,
+        destination_dir=tmp_path / "prepared",
+        positive_class="positive",
+        negative_class="negative",
+        interactive=True,
+    )
+
+    assert metadata["task_type"] == "classification"
+
+
 def test_preparation_rejects_non_numeric_regression_labels(
     default_dataset_dir: Path,
     tmp_path: Path,

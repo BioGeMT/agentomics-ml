@@ -16,7 +16,7 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.datasets.generation_manifest import REQUESTS_FILE_NAME
 from agentomics.datasets.generation_split import read_generation_requests
-from agentomics.utils.ml_tasks import get_task, get_task_names
+from agentomics.utils.ml_tasks import get_task, get_tasks
 from agentomics.utils.user_input import get_user_input_for_int
 
 console = Console()
@@ -121,7 +121,7 @@ def interactive_dataset_selection(datasets: list[dict]) -> str | None:
     return selected_dataset
 
 def select_task_type(train_labels: pd.DataFrame, interactive=False):
-    task_names = get_task_names()
+    task_names = [task.name for task in get_tasks() if not task.uses_request_manifests]
     if not interactive or not sys.stdin.isatty():
         raise ValueError(
             "Task type is required for non-interactive terminals. "
