@@ -106,7 +106,7 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             self.assertRegex(stderr.getvalue(), r"references\.jsonl: required reference manifest is missing")
             docker.assert_not_called()
 
-    def test_output_schema_reference_outside_the_schema_is_rejected(self):
+    def test_output_schema_references_must_resolve_within_the_schema(self):
         root = "https://example.org/root.json"
         unresolvable_schemas = [
             {"$ref": "https://example.org/schema.json"},
