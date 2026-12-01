@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 import unittest
@@ -95,7 +96,9 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             docker.reset_mock()
 
             arguments.wandb_prefix = None
-            self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True), 1)
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True), 1)
+            self.assertRegex(stderr.getvalue(), r"references\.jsonl: required reference manifest is missing")
             docker.assert_not_called()
 
     def test_output_schema_reference_outside_the_schema_is_rejected(self):
