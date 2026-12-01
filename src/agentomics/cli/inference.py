@@ -18,6 +18,21 @@ from agentomics.utils.config import Config
 from agentomics.utils.ml_tasks import get_task
 from agentomics.datasets.generation_split import read_generation_requests
 
+_FORWARDED_VARIABLES = (
+    "WANDB_API_KEY",
+    "WANDB_PROJECT_NAME",
+    "WANDB_ENTITY",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = create_parser(
         "Run a trained Agentomics model on any compatible input data."
@@ -129,19 +144,7 @@ def _run_inference_container(
         cpu_only=arguments.cpu_only,
         mounts=mounts,
         python_arguments=python_arguments,
-        docker_arguments=docker_environment_arguments(
-            "WANDB_API_KEY",
-            "WANDB_PROJECT_NAME",
-            "WANDB_ENTITY",
-            "HTTP_PROXY",
-            "HTTPS_PROXY",
-            "ALL_PROXY",
-            "NO_PROXY",
-            "http_proxy",
-            "https_proxy",
-            "all_proxy",
-            "no_proxy",
-        ) + list(extra_docker_arguments),
+        docker_arguments=docker_environment_arguments(*_FORWARDED_VARIABLES) + list(extra_docker_arguments),
         check=False,
     )
 
@@ -221,7 +224,7 @@ def _score_generation_in_docker(arguments: argparse.Namespace, predictions: Path
         cpu_only=True,
         mounts=mounts,
         python_arguments=python_arguments,
-        docker_arguments=docker_environment_arguments("WANDB_API_KEY", "WANDB_PROJECT_NAME", "WANDB_ENTITY"),
+        docker_arguments=docker_environment_arguments(*_FORWARDED_VARIABLES),
         check=False,
     )
 
