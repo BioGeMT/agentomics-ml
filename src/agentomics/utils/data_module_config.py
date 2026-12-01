@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from agentomics.utils.config import Config
-
 
 @dataclass(kw_only=True)
 class DataModuleConfig:
@@ -29,7 +27,7 @@ class DataModuleConfig:
     DEFAULT_MAX_TOOL_RETRIES: ClassVar[int] = 5
     DEFAULT_BASH_TOOL_TIMEOUT: ClassVar[int] = 60 * 3
     DEFAULT_RUN_PYTHON_TOOL_TIMEOUT: ClassVar[int] = 60 * 60 * 6
-    DEFAULT_AGENT_ENVIRONMENT_PATH: ClassVar[Path] = Path(Config.DEFAULT_ENVIRONMENTS_DIR) / "data_module_env"
+    DEFAULT_AGENT_ENVIRONMENT_PATH: ClassVar[Path] = Path("/tmp/agentomics/data_module_env")
     DEFAULT_STRATEGY: ClassVar[str] = "Download the most relevant, highest-quality sources first, then the rest of the relevant data."
 
     workspace_dir: Path

@@ -78,6 +78,10 @@ class MLTask(ABC):
         """
         return None
 
+    def processed_labels_description(self) -> str:
+        """Optional task-specific description of the labels of processed data, for the data processing agent."""
+        return ""
+
     def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
         """Apply optional task-specific rules to the labels of processed data.
 

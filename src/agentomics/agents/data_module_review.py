@@ -34,10 +34,8 @@ async def run_data_module_review(
     system_prompt: str,
     user_prompt: str,
     capabilities: list[AbstractCapability],
-    reviews_path: Path,
     trace_path: Path,
 ) -> ReviewT:
-    """Run a reviewer agent and append its review to reviews_path."""
     reviewer = Agent(
         model=reviewer_model,
         system_prompt=system_prompt,
@@ -49,6 +47,4 @@ async def run_data_module_review(
     _, review = await run_agent(
         agent=reviewer, user_prompt=user_prompt, max_steps=config.max_steps, message_history=None, trace_path=trace_path,
     )
-    with reviews_path.open("a", encoding="utf-8") as file:
-        file.write(review.model_dump_json() + "\n")
     return review

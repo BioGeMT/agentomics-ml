@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import subprocess
+
 import pandas as pd
+from pydantic import BaseModel
 
 from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.datasets.data_contract import (
@@ -13,6 +16,12 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.ml_tasks import get_task
+
+
+def initialize_processed_data_directory(config: DataModuleConfig, agent_user: str) -> None:
+    config.processed_data_dir.mkdir(exist_ok=True)
+    subprocess.run(["chown", agent_user, str(config.processed_data_dir)], check=True)
+    config.processing_traces_dir.mkdir(exist_ok=True)
 
 
 def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollectionSpec) -> None:
@@ -34,3 +43,8 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollec
 
 def load_processed_labels(config: DataModuleConfig) -> pd.DataFrame:
     return validate_and_read_labels(config.samples_dir / LABELS_FILE_NAME, LABEL_COLUMN_NAME)
+
+
+def append_data_processing_review(config: DataModuleConfig, review: BaseModel) -> None:
+    with config.processing_reviews_path.open("a", encoding="utf-8") as file:
+        file.write(review.model_dump_json() + "\n")

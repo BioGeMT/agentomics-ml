@@ -58,6 +58,10 @@ async def run_agent(agent: Agent, user_prompt: str, max_steps: int, message_hist
             )
 
 
+def get_timestamped_trace_path(traces_dir: Path, agent_name: str) -> Path:
+    return traces_dir / f"{datetime.datetime.now():%Y%m%d-%H%M%S-%f}_{agent_name}.jsonl"
+
+
 def _append_to_trace(trace_path: Path, node) -> None:
     """Appends the node's request or model response to the trace, one JSON line each."""
     if isinstance(node, ModelRequestNode):

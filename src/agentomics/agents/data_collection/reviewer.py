@@ -5,14 +5,15 @@ import json
 from pydantic import Field
 from pydantic_ai.models import Model
 
+from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
 from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.runtime.collected_data_directory import (
+    append_data_collection_review,
     dump_manifest,
     get_manifest_size_bytes,
     load_manifest,
-    get_timestamped_trace_path,
 )
 from agentomics.utils.data_module_config import DataModuleConfig
 
@@ -31,16 +32,17 @@ class DataCollectionReview(DataModuleReview):
 async def review_collected_data(
     config: DataModuleConfig, spec: DataCollectionSpec, reviewer_model: Model, summary: str,
 ) -> DataCollectionReview:
-    return await run_data_module_review(
+    review = await run_data_module_review(
         config=config,
         reviewer_model=reviewer_model,
         review_type=DataCollectionReview,
         system_prompt=_get_reviewer_system_prompt(config),
         user_prompt=_get_reviewer_prompt(config, spec, summary),
         capabilities=create_data_collection_capabilities(config),
-        reviews_path=config.collection_reviews_path,
         trace_path=get_timestamped_trace_path(config.collection_traces_dir, "review"),
     )
+    append_data_collection_review(config, review)
+    return review
 
 
 def _get_reviewer_system_prompt(config: DataModuleConfig) -> str:

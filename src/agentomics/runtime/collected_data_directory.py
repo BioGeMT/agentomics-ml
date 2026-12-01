@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import tempfile
-from datetime import datetime
 from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
@@ -122,8 +121,9 @@ def _find_entries(entries: list[ManifestEntry], path: str) -> list[ManifestEntry
     return [entry for entry in entries if entry.path == path or entry.path.startswith(f"{path}/")]
 
 
-def get_timestamped_trace_path(traces_dir: Path, agent_name: str) -> Path:
-    return traces_dir / f"{datetime.now():%Y%m%d-%H%M%S-%f}_{agent_name}.jsonl"
+def append_data_collection_review(config: DataModuleConfig, review: BaseModel) -> None:
+    with config.collection_reviews_path.open("a", encoding="utf-8") as file:
+        file.write(review.model_dump_json() + "\n")
 
 
 def _get_manifest_path(config: DataModuleConfig, path: Path) -> str:

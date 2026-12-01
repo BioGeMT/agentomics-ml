@@ -1,28 +1,33 @@
 from __future__ import annotations
 
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 from pydantic_ai import ModelRetry, RunContext
-from pydantic_ai.capabilities import WebFetch, WebSearch
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
+from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.spec import DataCollectionSpec
+from agentomics.agents.data_processing.capabilities import create_data_processing_capabilities
 from agentomics.agents.data_processing.reviewer import review_processed_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
-from agentomics.runtime.collected_data_directory import get_timestamped_trace_path, validate_manifest_paths
+from agentomics.runtime.collected_data_directory import validate_manifest_paths
 from agentomics.runtime.filesystem import chown_tree_to_root
-from agentomics.runtime.processed_data_directory import validate_processed_data_directory
+from agentomics.runtime.processed_data_directory import (
+    initialize_processed_data_directory,
+    validate_processed_data_directory,
+)
 from agentomics.tools.data_module_tools import create_code_tools
-from agentomics.tools.web_fetch_tool import create_web_fetch_tool
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.ml_tasks import get_task
 
-PROCESSOR_SYSTEM_PROMPT = f"""You build the samples for a machine-learning task from collected files. The spec below \
+
+def _get_processor_system_prompt(task_type: str) -> str:
+    return f"""You build the samples for a machine-learning task from collected files. The spec below \
 describes the task.
 The collected data folder holds the files as their sources publish them, in {DataModuleConfig.FILES_DIRNAME}/, and \
 {DataModuleConfig.MANIFEST_FILENAME} lists them with their sources. You can read the collected data folder and \
@@ -38,8 +43,7 @@ Write the samples into your working folder:
 the spec lists. Store tabular samples as one table with a column {ID_COLUMN_NAME}. Store samples that are one file \
 each in one subfolder, with the id as the file name.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} has the columns {ID_COLUMN_NAME} and {LABEL_COLUMN_NAME}, \
-and one row per sample. For a classification task the labels are the classes of the spec, written as the spec \
-writes them. For a regression task the labels are numbers.
+and one row per sample. {get_task(task_type).processed_labels_description()}
 - {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME} has a column {ID_COLUMN_NAME}, one row per sample, and every \
 column that tells which samples are related, such as the gene, the protein family, the donor or the collected file \
 a sample comes from. The samples are split by these columns later, and no model sees them.
@@ -100,9 +104,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
         super().on_step_start()
         # The agent's code runs as the agent user, which owns its working folder and can only read the collected files.
         chown_tree_to_root(self.config.collected_data_dir)
-        self.step_dir.mkdir(exist_ok=True)
-        subprocess.run(["chown", Config.AGENT_USER, str(self.step_dir)], check=True)
-        self.config.processing_traces_dir.mkdir(exist_ok=True)
+        initialize_processed_data_directory(self.config, Config.AGENT_USER)
 
     def step_validators(self) -> list[Callable]:
         async def _require_valid_processed_data(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
@@ -136,7 +138,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             max_validation_retries=self.config.max_validation_retries,
             max_tool_retries=self.config.max_tool_retries,
             tools=create_code_tools(self.config, self.step_dir),
-            capabilities=[WebSearch(local=False), WebFetch(local=create_web_fetch_tool())],
-            system_prompt=PROCESSOR_SYSTEM_PROMPT,
+            capabilities=create_data_processing_capabilities(),
+            system_prompt=_get_processor_system_prompt(self.spec.task_type),
             trace_path=get_timestamped_trace_path(self.config.processing_traces_dir, "processing"),
         )

@@ -14,7 +14,7 @@ from agentomics.utils.config import Config
 ENVIRONMENT_ARCHIVE_FILENAME = "environment.tar.gz"
 
 def initialize_shared_environment(environment_path: Path, agent_user: str) -> Path:
-    """Initialize the run's shared conda environment independently of agent tools."""
+    """Initialize a shared conda environment independently of agent tools."""
     # Preserve forked run environment.
     if not (environment_path / "conda-meta" / "history").is_file():
         environment_path.mkdir(parents=True, exist_ok=True)

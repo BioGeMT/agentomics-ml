@@ -9,11 +9,12 @@ from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
+from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
 from agentomics.agents.data_collection.reviewer import review_collected_data
 from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
-from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest, get_timestamped_trace_path
+from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
 from agentomics.runtime.filesystem import ByteBudget
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps, create_download_file_tool

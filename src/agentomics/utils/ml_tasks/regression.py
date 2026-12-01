@@ -85,6 +85,9 @@ class RegressionTask(MLTask):
         if classes:
             raise ValueError("regression takes no classes")
 
+    def processed_labels_description(self) -> str:
+        return "The labels are numbers."
+
     def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
         numeric_labels = pd.to_numeric(labels[LABEL_COLUMN_NAME], errors="coerce")
         invalid_labels = labels.loc[~np.isfinite(numeric_labels), LABEL_COLUMN_NAME].drop_duplicates().head(10).tolist()
