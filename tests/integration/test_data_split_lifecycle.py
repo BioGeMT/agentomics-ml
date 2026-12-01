@@ -12,6 +12,8 @@ from pydantic_ai.models.function import FunctionModel
 
 from agentomics.agents.steps.data_split import DataSplitOutput, DataSplitStep
 from agentomics.datasets.dataset_preparation import prepare_dataset
+from agentomics.datasets.generation_manifest import ManifestRecord, write_manifest
+from agentomics.datasets.generation_split import read_generation_split
 from agentomics.run_agent import initialize_run
 from agentomics.runtime.read_write_utils import (
     archive_current_iteration,
@@ -87,6 +89,44 @@ def prepared_dataset_with_validation_run_config(
         datasets_dir=str(default_prepared_dataset_dir.parent),
     )
     metadata = json.loads((default_prepared_dataset_dir / "metadata.json").read_text(encoding="utf-8"))
+    initialize_run(config, metadata)
+    return config
+
+
+@pytest.fixture
+def prepared_generation_dataset_run_config(
+    config_factory: Callable[..., Config],
+    tmp_path: Path,
+) -> Config:
+    """Initialize a run on a prepared conditional generation dataset that has no validation split."""
+    source_dir = tmp_path / "datasets" / "commands"
+    input_dir = source_dir / "train" / "input"
+    input_dir.mkdir(parents=True)
+    write_manifest(
+        input_dir / "requests.jsonl",
+        [ManifestRecord(id=f"train-{index}", value=f"request {index}") for index in range(2)],
+    )
+    write_manifest(
+        source_dir / "train" / "references.jsonl",
+        [
+            ManifestRecord(id=f"reference-{index}", request_id=f"train-{index}", value=f"answer {index}")
+            for index in range(2)
+        ],
+    )
+    (source_dir / "metadata.json").write_text(
+        json.dumps({"task_type": "conditional_generation", "task_metadata": {"scorer": "exact_match"}}),
+        encoding="utf-8",
+    )
+    prepared_dir = tmp_path / "prepared" / source_dir.name
+    metadata = prepare_dataset(source_dir=source_dir, destination_dir=prepared_dir)
+    config = config_factory(
+        dataset=prepared_dir.name,
+        datasets_dir=str(prepared_dir.parent),
+        task_type=metadata["task_type"],
+        task_metadata=metadata["task_metadata"],
+        input_structure=metadata["input_structure"],
+        val_metric="EXACT_MATCH",
+    )
     initialize_run(config, metadata)
     return config
 
@@ -393,6 +433,39 @@ def test_split_rejected_for_symlink_outside_split_folders_moves_to_versioned_spl
 
     assert [path.name for path in config.splits_dir.iterdir()] == ["split_0"]
     assert output.train_path == str(config.splits_dir / "split_0" / "train")
+
+
+def test_generation_split_rejected_for_symlink_outside_split_folders_is_written_after_retry(
+    prepared_generation_dataset_run_config: Config,
+):
+    config = prepared_generation_dataset_run_config
+    prepare_iteration_workspace(config, iteration=0)
+    step_dir = config.current_step_dir
+    stray_link = step_dir / "stray_link.jsonl"
+
+    def first_attempt() -> None:
+        selections = {"train": ["train-0"], "validation": ["train-1"], "mini_train": ["train-0"]}
+        for split_name, request_ids in selections.items():
+            (step_dir / split_name).mkdir()
+            (step_dir / split_name / "request_ids.json").write_text(json.dumps(request_ids), encoding="utf-8")
+        _create_symlink_now(stray_link, config.dataset_dir / "train" / "input" / "requests.jsonl")
+
+    def second_attempt() -> None:
+        stray_link.unlink()
+
+    output = _run_split_step(
+        config,
+        model=_create_model_writing_files_then_calling_output_tool(
+            [first_attempt, second_attempt],
+            _split_output(train_and_validation_dir=step_dir, mini_train_dir=step_dir),
+        ),
+    )
+
+    split_dir = config.splits_dir / "split_0"
+    assert output.val_path == str(split_dir / "validation")
+    validation_split = read_generation_split(split_dir / "validation")
+    assert set(validation_split.requests) == {"train-1"}
+    assert set(validation_split.references) == {"reference-1"}
 
 
 def test_mini_train_only_split_is_reused_after_first_iteration_fails(
