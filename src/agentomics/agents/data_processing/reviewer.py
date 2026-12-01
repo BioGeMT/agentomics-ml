@@ -10,7 +10,7 @@ from pydantic_ai_harness import FileSystem
 from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.agents.steps.base import AgenticStepOutput
-from agentomics.runtime.collected_data_directory import dump_manifest, load_manifest
+from agentomics.runtime.collected_data_directory import dump_manifest, get_timestamped_trace_path, load_manifest
 from agentomics.runtime.processed_data_directory import load_processed_labels
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.ml_tasks import get_task
@@ -55,6 +55,7 @@ async def review_processed_data(
             FileSystem(read_only=True, tools=["read_file", "list_directory", "search_files"]),
         ],
         reviews_path=config.processing_reviews_path,
+        trace_path=get_timestamped_trace_path(config.processing_traces_dir, "review"),
     )
 
 

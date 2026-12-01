@@ -13,7 +13,7 @@ from agentomics.agents.data_collection.capabilities import create_data_collectio
 from agentomics.agents.data_collection.reviewer import review_collected_data
 from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
-from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
+from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest, get_timestamped_trace_path
 from agentomics.runtime.filesystem import ByteBudget
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps, create_download_file_tool
@@ -112,4 +112,5 @@ class DataCollectionStep(RuntimeStep, AgenticStepMixin):
             tools=[create_download_file_tool(self.config), create_discard_file_tool(self.config)],
             capabilities=create_data_collection_capabilities(self.config),
             system_prompt=COLLECTOR_SYSTEM_PROMPT,
+            trace_path=get_timestamped_trace_path(self.config.collection_traces_dir, "collection"),
         )

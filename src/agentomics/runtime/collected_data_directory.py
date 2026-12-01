@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
@@ -23,6 +24,7 @@ _MANIFEST_ADAPTER = TypeAdapter(list[ManifestEntry])
 
 def initialize_collected_data_directory(config: DataModuleConfig) -> None:
     config.collected_data_dir.mkdir(parents=True, exist_ok=True)
+    config.collection_traces_dir.mkdir(exist_ok=True)
     if not config.manifest_path.exists():
         _save_manifest(config, [])
 
@@ -118,6 +120,10 @@ def _find_entries(entries: list[ManifestEntry], path: str) -> list[ManifestEntry
     """Return the entry of a file, or the entries of the files in a folder."""
     path = path.rstrip("/")
     return [entry for entry in entries if entry.path == path or entry.path.startswith(f"{path}/")]
+
+
+def get_timestamped_trace_path(traces_dir: Path, agent_name: str) -> Path:
+    return traces_dir / f"{datetime.now():%Y%m%d-%H%M%S-%f}_{agent_name}.jsonl"
 
 
 def _get_manifest_path(config: DataModuleConfig, path: Path) -> str:

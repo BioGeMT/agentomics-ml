@@ -14,6 +14,7 @@ class DataModuleConfig:
     FILES_DIRNAME: ClassVar[str] = "files"
     MANIFEST_FILENAME: ClassVar[str] = "manifest.json"
     REVIEWS_FILENAME: ClassVar[str] = "reviews.jsonl"
+    TRACES_DIRNAME: ClassVar[str] = "traces"
     SAMPLES_DIRNAME: ClassVar[str] = "samples"
     SAMPLE_ANNOTATIONS_FILENAME: ClassVar[str] = "sample_annotations.csv"
     BYTES_PER_GB: ClassVar[int] = 1_000_000_000
@@ -66,6 +67,10 @@ class DataModuleConfig:
         return self.collected_data_dir / self.REVIEWS_FILENAME
 
     @property
+    def collection_traces_dir(self) -> Path:
+        return self.collected_data_dir / self.TRACES_DIRNAME
+
+    @property
     def processed_data_dir(self) -> Path:
         return self.workspace_dir / self.PROCESSED_DATA_DIRNAME
 
@@ -80,6 +85,10 @@ class DataModuleConfig:
     @property
     def processing_reviews_path(self) -> Path:
         return self.processed_data_dir / self.REVIEWS_FILENAME
+
+    @property
+    def processing_traces_dir(self) -> Path:
+        return self.processed_data_dir / self.TRACES_DIRNAME
 
     @property
     def max_download_bytes(self) -> int | None:

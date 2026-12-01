@@ -114,6 +114,7 @@ class IterationPlanStep(AgentomicsAgenticStep):
             max_validation_retries=self.config.max_validation_retries,
             max_tool_retries=self.config.max_tool_retries,
             capabilities=self._create_supplementary_capabilities() if has_supplementary else None,
+            trace_path=self.trace_path,
         )
 
     def _create_supplementary_capabilities(self) -> list[AbstractCapability]:

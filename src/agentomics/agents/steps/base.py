@@ -210,6 +210,7 @@ class AgenticStepMixin(ABC):
         model_settings: ModelSettings,
         max_steps: int,
         max_tool_retries: int,
+        trace_path: Path,
         max_validation_retries: int = 1,
         tools: list | None = None,
         capabilities: list | None = None,
@@ -240,6 +241,7 @@ class AgenticStepMixin(ABC):
                 max_steps=max_steps,
                 message_history=message_history,
                 deps=deps,
+                trace_path=trace_path,
             )
         except AgentRunFailed as error:
             self._step_messages = error.context_messages
@@ -333,6 +335,17 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
         super().on_step_start()
         self.setup_injected_scripts()
 
+    def build_deps(self) -> dict[str, object]:
+        return {"iteration": load_current_iteration_index(self.config), "step_id": self.step_id}
+
+    @property
+    def trace_path(self) -> Path:
+        return self.config.traces_dir(load_current_iteration_index(self.config)) / f"{self.step_id}.jsonl"
+
+    @property
+    def lessons_trace_path(self) -> Path:
+        return self.config.traces_dir(load_current_iteration_index(self.config)) / f"{self.step_id}.lessons.jsonl"
+
     async def on_step_end(self, error: StepFailed | None = None) -> None:
         await super().on_step_end(error)
         await update_iterations_lessons(
@@ -341,6 +354,7 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
             iteration=load_current_iteration_index(self.config),
             step_id=self.step_id,
             messages=self._step_messages,
+            trace_path=self.lessons_trace_path,
             error=error,
         )
 
@@ -392,4 +406,5 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
             max_tool_retries=self.config.max_tool_retries,
             tools=self.tools,
             message_history=self.get_initial_message_history(),
+            trace_path=self.trace_path,
         )

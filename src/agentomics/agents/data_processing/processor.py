@@ -14,7 +14,7 @@ from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_processing.reviewer import review_processed_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
-from agentomics.runtime.collected_data_directory import validate_manifest_paths
+from agentomics.runtime.collected_data_directory import get_timestamped_trace_path, validate_manifest_paths
 from agentomics.runtime.filesystem import chown_tree_to_root
 from agentomics.runtime.processed_data_directory import validate_processed_data_directory
 from agentomics.tools.data_module_tools import create_code_tools
@@ -102,6 +102,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
         chown_tree_to_root(self.config.collected_data_dir)
         self.step_dir.mkdir(exist_ok=True)
         subprocess.run(["chown", Config.AGENT_USER, str(self.step_dir)], check=True)
+        self.config.processing_traces_dir.mkdir(exist_ok=True)
 
     def step_validators(self) -> list[Callable]:
         async def _require_valid_processed_data(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
@@ -137,4 +138,5 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             tools=create_code_tools(self.config, self.step_dir),
             capabilities=[WebSearch(local=False), WebFetch(local=create_web_fetch_tool())],
             system_prompt=PROCESSOR_SYSTEM_PROMPT,
+            trace_path=get_timestamped_trace_path(self.config.processing_traces_dir, "processing"),
         )

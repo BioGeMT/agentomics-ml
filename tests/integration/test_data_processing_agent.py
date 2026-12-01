@@ -73,6 +73,17 @@ def test_processing_ends_when_a_review_accepts(data_module_config_with_collected
     assert output["label_definition"] == OUTPUT.label_definition
 
 
+def test_the_processing_and_each_review_write_a_trace_in_the_order_they_ran(data_module_config_with_collected_file):
+    config = data_module_config_with_collected_file
+    write_processed_data(config, LABELS)
+
+    asyncio.run(DataProcessingStep(config, SPEC, create_model_calling_output_tool(OUTPUT), _create_reviewer_model([False, True])).run())
+
+    traces = sorted(config.processing_traces_dir.iterdir())
+    assert [path.stem.split("_", 1)[1] for path in traces] == ["processing", "review", "review"]
+    assert all(path.stat().st_size > 0 for path in traces)
+
+
 def test_samples_without_a_class_of_the_spec_are_not_reviewed(data_module_config_with_collected_file):
     config = data_module_config_with_collected_file
     write_processed_data(config, {"a": "benign", "b": "benign"})
