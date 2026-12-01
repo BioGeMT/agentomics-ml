@@ -99,16 +99,28 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             docker.assert_not_called()
 
     def test_output_schema_reference_outside_the_schema_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "does not resolve within the schema"):
-            self.task.prepare_metadata({**self.metadata, "output_schema": {"$ref": "https://example.org/schema.json"}})
+        root = "https://example.org/root.json"
+        unresolvable_schemas = [
+            {"$ref": "https://example.org/schema.json"},
+            {"$dynamicRef": "#missing"},
+            {"$id": root, "$defs": {"answer": {"type": "string"}, "sub": {"$id": "sub.json", "$ref": "#/$defs/answer"}}, "$ref": "sub.json"},
+        ]
+        for schema in unresolvable_schemas:
+            with self.subTest(schema=schema), self.assertRaisesRegex(ValueError, "does not resolve within the schema"):
+                self.task.prepare_metadata({**self.metadata, "output_schema": schema})
 
-        local_schema = {
-            "$ref": "#/$defs/answer",
-            "$defs": {"answer": {"type": "string"}},
-            "examples": [{"$ref": "https://example.org/schema.json"}],
-        }
-        prepared = self.task.prepare_metadata({**self.metadata, "output_schema": local_schema})
-        self.assertEqual(prepared["output_schema"], local_schema)
+        local_schemas = [
+            {
+                "$ref": "#/$defs/answer",
+                "$defs": {"answer": {"type": "string"}},
+                "examples": [{"$ref": "https://example.org/schema.json"}],
+            },
+            {"$id": root, "$defs": {"sub": {"$id": "sub.json", "$defs": {"answer": {"type": "string"}}, "$ref": "#/$defs/answer"}}, "$ref": "sub.json"},
+        ]
+        for schema in local_schemas:
+            with self.subTest(schema=schema):
+                prepared = self.task.prepare_metadata({**self.metadata, "output_schema": schema})
+                self.assertEqual(prepared["output_schema"], schema)
 
     def test_registered_scorer_can_evaluate_without_references(self):
         split = self.root / "test"
