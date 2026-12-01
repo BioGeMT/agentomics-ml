@@ -3,7 +3,7 @@
 import json
 import shutil
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -12,6 +12,8 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 from PIL import Image
 from referencing import Registry
+from referencing.exceptions import Unresolvable
+from referencing.jsonschema import DRAFT202012
 
 from agentomics.datasets.generation_manifest import ManifestRecord
 
@@ -63,16 +65,34 @@ def _get_format(name: str) -> FileFormat:
     return FILE_FORMATS[name]
 
 
+def _schema_references(schema: object) -> Iterator[str]:
+    if isinstance(schema, dict):
+        if isinstance(schema.get("$ref"), str):
+            yield schema["$ref"]
+        for value in schema.values():
+            yield from _schema_references(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            yield from _schema_references(value)
+
+
 def validate_output_requirements(metadata: dict) -> None:
     format_name = metadata.get("output_format")
     file_format = _get_format(format_name) if "output_format" in metadata else None
     if "output_schema" in metadata:
         if file_format is not None:
             raise ValueError("output_schema applies to inline values and cannot be combined with output_format")
+        schema = metadata["output_schema"]
         try:
-            Draft202012Validator.check_schema(metadata["output_schema"])
+            Draft202012Validator.check_schema(schema)
         except SchemaError as error:
             raise ValueError(f"invalid output_schema: {error.message}") from error
+        resolver = Registry().resolver_with_root(DRAFT202012.create_resource(schema))
+        for reference in _schema_references(schema):
+            try:
+                resolver.lookup(reference)
+            except Unresolvable as error:
+                raise ValueError(f"output_schema reference {reference!r} does not resolve within the schema") from error
     for field in ("output_width", "output_height"):
         if field in metadata:
             if file_format is None or not file_format.has_dimensions:

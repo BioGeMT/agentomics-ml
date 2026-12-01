@@ -99,6 +99,14 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True), 1)
             docker.assert_not_called()
 
+    def test_output_schema_reference_outside_the_schema_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "does not resolve within the schema"):
+            self.task.prepare_metadata({**self.metadata, "output_schema": {"$ref": "https://example.org/schema.json"}})
+
+        local_schema = {"$ref": "#/$defs/answer", "$defs": {"answer": {"type": "string"}}}
+        prepared = self.task.prepare_metadata({**self.metadata, "output_schema": local_schema})
+        self.assertEqual(prepared["output_schema"], local_schema)
+
     def test_registered_scorer_can_evaluate_without_references(self):
         split = self.root / "test"
         write_manifest(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
