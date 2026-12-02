@@ -110,10 +110,8 @@ class ConditionalGenerationTask(MLTask):
     def prepare_metadata(self, metadata: dict) -> dict:
         if not isinstance(metadata, dict):
             raise ValueError("task_metadata must be a JSON object")
-        scorer = self.get_scorer(metadata)
+        self.get_scorer(metadata)
         validate_output_requirements(metadata)
-        if scorer is GENERATION_SCORERS["exact_match"] and "output_format" in metadata:
-            raise ValueError("exact_match requires inline JSON predictions and cannot use output_format")
         return {**metadata, "output_count": output_count(metadata.get("output_count", 1))}
 
     def validate_split(

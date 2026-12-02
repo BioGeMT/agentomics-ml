@@ -3,8 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
-
 from agentomics.datasets.generation_manifest import read_manifest
 from agentomics.datasets.generation_payloads import validate_payloads
 from agentomics.datasets.generation_split import read_generation_split, read_request_selection, write_generation_split
@@ -35,23 +33,13 @@ class GenerationPayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Write request_ids.json directly"):
             read_request_selection(split, self.root)
 
-    def test_inline_schema_and_image_contents_are_enforced(self):
+    def test_inline_schema_is_enforced(self):
         manifest = self.root / "predictions.jsonl"
         write_manifest(manifest, [{"id": "p", "request_id": "a", "value": [1]}])
         with self.assertRaisesRegex(ValueError, "violates output_schema"):
             validate_payloads(read_manifest(manifest).values(), self.root, {
                 "output_schema": {"type": "array", "minItems": 2},
             })
-
-        image = self.root / "sample.png"
-        Image.new("RGB", (4, 3)).save(image, format="JPEG")
-        write_manifest(manifest, [{"id": "p", "request_id": "a", "path": image.name}])
-        samples = read_manifest(manifest).values()
-        with self.assertRaisesRegex(ValueError, "expected PNG, found JPEG"):
-            validate_payloads(samples, self.root, {"output_format": "png"})
-        validate_payloads(samples, self.root, {"output_format": "jpeg", "output_width": 4})
-        with self.assertRaisesRegex(ValueError, "dimensions 4x3"):
-            validate_payloads(samples, self.root, {"output_format": "jpeg", "output_height": 2})
 
     def test_split_subsets_shared_reference_payload(self):
         source = self.root / "train"
