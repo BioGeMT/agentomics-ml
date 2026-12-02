@@ -152,7 +152,8 @@ dataset, then automatically evaluates the best iteration on it after training.
 
 Agentomics does not infer task type from generic input files. If you do not
 provide `metadata.json`, pass `--task-type classification` or
-`--task-type regression` to `agentomics-run`, or select the task type when
+`--task-type regression` to `agentomics-run` (conditional generation datasets
+always need `metadata.json`, see below), or select the task type when
 prompted in an interactive run. For classification datasets, Agentomics derives
 class IDs from `labels.csv`.
 

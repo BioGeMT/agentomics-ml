@@ -58,7 +58,7 @@ The most important directory - contains the best-performing iteration's artifact
 | `runtime_info/iteration_metadata.json` | Which iteration produced the snapshot |
 | `runtime_info/environment.yml` | Portable definition of the Conda environment used |
 | `runtime_info/environment.tar.gz` | Packed environment for fast container-local restoration in `full` mode |
-| `eval_predictions_test.csv` | Best-model predictions for the optional test split |
+| `eval_predictions_test.csv` | Best-model predictions for the optional test split (`.jsonl` for conditional generation) |
 | `eval_predictions_test.numeric_labels.csv` | Numeric test labels used for metrics and plots (classification and regression) |
 | `eval_predictions_test.metrics.json` | Metrics for the optional test split |
 
