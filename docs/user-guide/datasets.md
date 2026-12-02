@@ -194,6 +194,58 @@ Each ID in `labels.csv` matches the `patient_id` column in the input CSV.
 - Consider models that handle high-dimensional data
 ```
 
+## Conditional Generation Datasets
+
+In a conditional generation dataset, the model generates one or more outputs
+for each request, such as the answer to a question. Each split
+holds the requests in `input/requests.jsonl` and the expected outputs in
+`references.jsonl`, next to `input/`:
+
+```text
+datasets/cogs/
+├── train/
+│   ├── input/
+│   │   └── requests.jsonl
+│   └── references.jsonl
+├── validation/
+├── test/
+├── metadata.json           # Required
+└── dataset_description.md
+```
+
+Both files hold one JSON object per line. A request has an `id` and a `value`,
+and may set its own `output_count`. A reference has an `id`, the `request_id`
+of its request and a `value`:
+
+```text
+{"id": "q1", "value": "2 + 3"}
+{"id": "q1-reference", "request_id": "q1", "value": "5"}
+```
+
+Each value is any JSON value, written inline. The model
+writes `predictions.jsonl` in the same form, with one record for each output.
+
+`metadata.json` must name the task type and the scorer in `task_metadata`:
+
+```json
+{
+  "task_type": "conditional_generation",
+  "task_metadata": {
+    "scorer": "exact_match",
+    "output_schema": {"type": "string"}
+  }
+}
+```
+
+- `scorer` selects how predictions are scored. `exact_match` scores a request
+  as the fraction of its outputs that equal one of its references.
+- `output_schema` (optional) is a JSON Schema that every output value must
+  satisfy. References to other schemas must resolve within the schema.
+- `output_count` (optional, default 1) is the number of outputs per request.
+
+`agentomics-download-dataset --dataset cogs` downloads the COGS semantic parsing
+benchmark in this layout.
+
 ## Flat CSV Files
 
 If your data is in flat CSV files with features and labels in one table, you can

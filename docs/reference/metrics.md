@@ -192,6 +192,22 @@ Rank correlation between predictions and true values.
 
 ---
 
+## Conditional Generation Metrics
+
+### Exact Match (EXACT_MATCH)
+
+The fraction of a request's outputs that equal one of its references,
+averaged over requests. JSON values are compared exactly: object key order is
+ignored, and `true` does not equal `1`.
+
+| Property | Value |
+|----------|-------|
+| Range | 0 to 1 |
+| Best | Higher |
+| Use case | Outputs with one correct form, such as logical forms |
+
+---
+
 ## Choosing a Metric
 
 ### Classification
@@ -246,3 +262,4 @@ agentomics-run --list-metrics
 | R2 | R-squared |
 | PEARSON | Pearson Correlation |
 | SPEARMAN | Spearman Correlation |
+| EXACT_MATCH | Exact Match |
