@@ -13,7 +13,7 @@ from agentomics.datasets.generation_manifest import (
     read_manifest,
     validate_output_counts,
 )
-from agentomics.datasets.generation_payloads import validate_output_requirements, validate_payloads
+from agentomics.datasets.generation_output_schema import validate_output_requirements, validate_output_values
 from agentomics.datasets.generation_split import (
     GenerationSplit,
     read_generation_requests,
@@ -35,8 +35,6 @@ class GenerationScorer:
 
 def _validate_exact_match_split(split: GenerationSplit) -> None:
     references = split.references or {}
-    if any(reference.path is not None for reference in references.values()):
-        raise ValueError(f"{split.directory}: exact_match requires inline JSON references")
     referenced_ids = {reference.request_id for reference in references.values()}
     for request_id in sorted(split.requests.keys() - referenced_ids):
         raise ValueError(f"{split.directory}: exact_match requires a reference for request {request_id!r}")
@@ -58,8 +56,6 @@ def _exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord])
         references[record.request_id].append(record.value)
     matches = defaultdict(list)
     for record in predictions.values():
-        if record.path is not None:
-            raise ValueError("exact_match requires inline JSON predictions")
         matches[record.request_id].append(any(
             _json_equal(record.value, reference) for reference in references[record.request_id]
         ))
@@ -133,7 +129,7 @@ class ConditionalGenerationTask(MLTask):
             requests = read_generation_requests(input_dir)
         predictions = read_manifest(predictions_path)
         validate_output_counts(requests, predictions, metadata.get("output_count", 1))
-        validate_payloads(predictions.values(), predictions_path.parent, metadata)
+        validate_output_values(predictions.values(), metadata)
         return predictions
 
     def score_artifacts(self, split_dir: Path, predictions_path: Path, metadata: dict) -> dict[str, float]:
@@ -146,9 +142,8 @@ class ConditionalGenerationTask(MLTask):
     def split_layout_description(self) -> str:
         return (
             f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and may contain {self.reference_filename} "
-            f"alongside {INPUT_DIR_NAME}/. Keep request payloads inside {INPUT_DIR_NAME}/. "
-            "Reference samples link to requests by request_id. Each record stores "
-            "its payload as an inline value or a relative path with an optional record_key."
+            f"alongside {INPUT_DIR_NAME}/. "
+            "Reference samples link to requests by request_id. Each record stores its JSON value inline."
         )
 
     def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
@@ -167,8 +162,7 @@ class ConditionalGenerationTask(MLTask):
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
             "Read request IDs from input/requests.jsonl and honor each request's output_count, "
             f"using {metadata.get('output_count', 1)} as the default. Store each generated sample "
-            "as an inline value or a relative path from the output manifest, with optional record_key. "
-            "Keep files for this manifest in a dedicated subdirectory named after the output stem."
+            "inline as a JSON value."
             + (f" Follow these output constraints: {constraints}." if constraints else "")
         )
 

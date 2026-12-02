@@ -177,13 +177,13 @@ def chown_tree_to_root(path: Path) -> None:
     subprocess.run(["chown", "-R", "root:root", str(path)], check=True)
     subprocess.run(["chmod", "-R", "u=rwX,go=rX", str(path)], check=True)
 
-def restore_host_ownership(path: Path, *, recursive: bool = True) -> None:
+def restore_host_ownership(path: Path) -> None:
     host_user_id = os.environ.get("HOST_UID")
     if host_user_id is None or not path.exists():
         return
 
     command = ["chown", "--no-dereference"]
-    if path.is_dir() and recursive:
+    if path.is_dir():
         command.append("-R")
     host_group_id = os.environ.get("HOST_GID", host_user_id)
     command.extend([f"{host_user_id}:{host_group_id}", str(path)])

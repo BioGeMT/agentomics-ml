@@ -36,17 +36,9 @@ class GenerationManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown request 'missing'"):
             validate_output_counts(requests, self.read("predictions.jsonl", rows), 1)
 
-    def test_duplicate_ids_and_escaping_payload_are_rejected(self):
+    def test_duplicate_ids_and_file_payloads_are_rejected(self):
         row = {"id": "a", "value": "hello"}
         with self.assertRaisesRegex(ValueError, r"requests\.jsonl:2: duplicate id"):
             self.read("requests.jsonl", [row, row], requests=True)
-        with self.assertRaisesRegex(ValueError, "path must stay within"):
-            self.read("requests.jsonl", [{"id": "a", "path": "../private"}], requests=True)
-
-    def test_file_backed_records_keep_relative_paths_and_keys(self):
-        (self.root / "samples.json").write_text('{"one": [1]}', encoding="utf-8")
-        predictions = self.read("predictions.jsonl", [
-            {"id": "p", "request_id": "a", "path": "samples.json", "record_key": "one"},
-        ])
-        self.assertEqual(predictions["p"].path, Path("samples.json"))
-        self.assertEqual(predictions["p"].record_key, "one")
+        with self.assertRaisesRegex(ValueError, "unexpected fields: path"):
+            self.read("requests.jsonl", [{"id": "a", "path": "sample.json"}], requests=True)

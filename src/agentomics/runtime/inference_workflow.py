@@ -115,19 +115,7 @@ def _run_single_inference(arguments: Namespace) -> None:
                 f"Inference completed without creating the prediction output: {arguments.output}"
             )
         if task.uses_request_manifests:
-            predictions = task.read_predictions(input_split / INPUT_DIR_NAME, arguments.output, config.task_metadata)
-            output_directory = arguments.output.parent
-            payload_paths = set()
-            for record in predictions.values():
-                if record.path is not None:
-                    payload = output_directory / record.path
-                    payload_paths.add(payload)
-                    for parent in payload.parents:
-                        if parent == output_directory:
-                            break
-                        payload_paths.add(parent)
-            for path in payload_paths:
-                restore_host_ownership(path, recursive=False)
+            task.read_predictions(input_split / INPUT_DIR_NAME, arguments.output, config.task_metadata)
         print("Inference done")
         metrics_path = _compute_metrics(
             arguments.agent_dir, input_split, arguments.output, arguments.wandb_prefix, task.reference_filename,

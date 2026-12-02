@@ -13,7 +13,6 @@ from agentomics.datasets.generation_manifest import (
     validate_request_links,
     write_manifest,
 )
-from agentomics.datasets.generation_payloads import copy_payloads, validate_payloads
 
 _REQUEST_SELECTION = "request_ids.json"
 
@@ -23,7 +22,7 @@ def request_selection_instructions(train_split_path: Path) -> str:
     return (
         f"For each new split, write {_REQUEST_SELECTION} in its folder as a nonempty JSON array "
         f"of unique request IDs from {request_manifest}. "
-        "Agentomics writes the final manifests and payload files."
+        "Agentomics writes the final manifests."
     )
 
 
@@ -53,9 +52,7 @@ def read_generation_requests(input_dir: Path) -> dict[str, ManifestRecord]:
     path = input_dir / REQUESTS_FILE_NAME
     if not path.resolve().is_relative_to(input_dir.resolve()):
         raise ValueError(f"{path}: request manifest must stay inside input/")
-    requests = read_manifest(path, requests=True)
-    validate_payloads(requests.values(), input_dir)
-    return requests
+    return read_manifest(path, requests=True)
 
 
 def generation_split_directory(references_path: Path) -> Path:
@@ -79,23 +76,17 @@ def read_generation_split(directory: Path, *, require_references: bool = False) 
     if references_path.exists():
         references = read_manifest(references_path)
         validate_request_links(requests, references)
-        for reference in references.values():
-            if reference.path and (directory / reference.path).resolve().is_relative_to(input_dir.resolve()):
-                raise ValueError(f"{references_path}: reference {reference.id!r} exposes its payload in input/")
-        validate_payloads(references.values(), directory)
     return GenerationSplit(directory, requests, references)
 
 
 def write_generation_split(source: GenerationSplit, request_ids: set[str], destination: Path) -> None:
-    """Write only the requested records, including their declared reference payloads."""
+    """Write only the requested records and their references."""
     if not request_ids or request_ids - source.requests.keys():
         raise ValueError(f"{destination}: select a nonempty subset of the original request IDs")
     input_dir = destination / INPUT_DIR_NAME
     input_dir.mkdir(parents=True)
     requests = [record for record in source.requests.values() if record.id in request_ids]
-    copy_payloads(requests, source.directory / INPUT_DIR_NAME, input_dir)
     write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
     if source.references is not None:
         references = [record for record in source.references.values() if record.request_id in request_ids]
-        copy_payloads(references, source.directory, destination)
         write_manifest(destination / REFERENCES_FILE_NAME, references)
