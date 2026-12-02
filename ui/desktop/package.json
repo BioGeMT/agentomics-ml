@@ -1,7 +1,7 @@
 {
   "name": "agentomics-desktop",
   "productName": "Agentomics",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Start Agentomics runs on a dataset folder and follow the agent's work live.",
   "author": "BioGeMT",
   "private": true,
@@ -106,12 +106,6 @@
           ]
         }
       ]
-    },
-    "appImage": {
-      "artifactName": "Agentomics-${version}-x86_64.AppImage"
-    },
-    "deb": {
-      "artifactName": "agentomics_${version}_amd64.deb"
     },
     "nsis": {
       "artifactName": "Agentomics-${version}-x64-setup.exe",
