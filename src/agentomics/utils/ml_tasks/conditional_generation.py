@@ -34,11 +34,10 @@ class GenerationScorer:
     metrics: dict[str, Metric]
     score: Callable[[GenerationSplit, Path, dict[str, ManifestRecord], dict], dict[str, float]]
     validate_split: Callable[[GenerationSplit], None]
-    requires_references: bool = False
 
 
 def _validate_exact_match_split(split: GenerationSplit) -> None:
-    references = split.references or {}
+    references = split.references
     referenced_ids = {reference.request_id for reference in references.values()}
     for request_id in sorted(split.requests.keys() - referenced_ids):
         raise ValueError(f"{split.directory}: exact_match requires a reference for request {request_id!r}")
@@ -56,7 +55,7 @@ def _json_equal(left: object, right: object) -> bool:
 
 def _exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord]) -> float:
     references = defaultdict(list)
-    for record in (split.references or {}).values():
+    for record in split.references.values():
         references[record.request_id].append(record.value)
     matches = defaultdict(list)
     for record in predictions.values():
@@ -78,7 +77,6 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
         metrics={"EXACT_MATCH": Metric(_exact_match, needs_probabilities=False, higher_is_better=True)},
         score=_score_exact_match,
         validate_split=_validate_exact_match_split,
-        requires_references=True,
     ),
 }
 
@@ -132,15 +130,9 @@ class ConditionalGenerationTask(MLTask):
                 (staged / name).rename(destination)
         return {f"{name}_rows": len(split.requests) for name, split in splits.items()}, task_metadata
 
-    def validate_split(
-        self, directory: Path, metadata: dict, *, allow_missing_references: bool = False,
-    ) -> GenerationSplit:
-        scorer = self.get_scorer(metadata)
-        split = read_generation_split(
-            directory, require_references=scorer.requires_references and not allow_missing_references,
-        )
-        if split.references is not None or not scorer.requires_references:
-            scorer.validate_split(split)
+    def validate_split(self, directory: Path, metadata: dict) -> GenerationSplit:
+        split = read_generation_split(directory)
+        self.get_scorer(metadata).validate_split(split)
         return split
 
     def read_predictions(

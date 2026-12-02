@@ -90,14 +90,15 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
                 prepared = self.task.prepare_metadata({**self.metadata, "output_schema": schema})
                 self.assertEqual(prepared["output_schema"], schema)
 
-    def test_registered_scorer_can_evaluate_without_references(self):
+    def test_registered_scorer_selects_the_metric_and_scores(self):
         split = self.root / "test"
         write_manifest(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
+        write_manifest(split / "references.jsonl", [{"id": "r", "request_id": "a", "value": "answer"}])
         predictions = self.root / "predictions.jsonl"
         write_manifest(predictions, [{"id": "p", "request_id": "a", "value": "answer"}])
 
         def score(batch, path, samples, metadata):
-            self.assertIsNone(batch.references)
+            self.assertEqual(set(batch.references), {"r"})
             self.assertEqual(path, predictions)
             self.assertEqual(set(samples), {"p"})
             return {"SCORE": 0.5}

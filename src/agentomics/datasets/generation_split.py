@@ -45,7 +45,7 @@ def read_request_selection(split_path: Path, step_dir: Path) -> set[str]:
 class GenerationSplit:
     directory: Path
     requests: dict[str, ManifestRecord]
-    references: dict[str, ManifestRecord] | None
+    references: dict[str, ManifestRecord]
 
 
 def read_generation_requests(input_dir: Path) -> dict[str, ManifestRecord]:
@@ -55,20 +55,18 @@ def read_generation_requests(input_dir: Path) -> dict[str, ManifestRecord]:
     return read_manifest(path, requests=True)
 
 
-def read_generation_split(directory: Path, *, require_references: bool = False) -> GenerationSplit:
+def read_generation_split(directory: Path) -> GenerationSplit:
     input_dir = directory / INPUT_DIR_NAME
     if input_dir.is_symlink():
         raise ValueError(f"{input_dir}: generation input must be a directory within its split")
     requests = read_generation_requests(input_dir)
     references_path = directory / REFERENCES_FILE_NAME
-    references = None
     if references_path.is_symlink():
         raise ValueError(f"{references_path}: reference manifest must be a regular file")
-    if require_references and not references_path.is_file():
+    if not references_path.is_file():
         raise ValueError(f"{references_path}: required reference manifest is missing or is not a file")
-    if references_path.exists():
-        references = read_manifest(references_path)
-        validate_request_links(requests, references)
+    references = read_manifest(references_path)
+    validate_request_links(requests, references)
     return GenerationSplit(directory, requests, references)
 
 
@@ -80,6 +78,5 @@ def write_generation_split(source: GenerationSplit, request_ids: set[str], desti
     input_dir.mkdir(parents=True)
     requests = [record for record in source.requests.values() if record.id in request_ids]
     write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
-    if source.references is not None:
-        references = [record for record in source.references.values() if record.request_id in request_ids]
-        write_manifest(destination / REFERENCES_FILE_NAME, references)
+    references = [record for record in source.references.values() if record.request_id in request_ids]
+    write_manifest(destination / REFERENCES_FILE_NAME, references)
