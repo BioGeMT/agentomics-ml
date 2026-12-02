@@ -51,7 +51,7 @@ def _run_single_inference(arguments: Namespace) -> None:
             temporary_root / "model_env",
         )
         print(f"Using temporary model env: {environment_path}")
-        input_split = Path(arguments.input_path)
+        input_split = arguments.input_path
         environment = os.environ.copy()
         if arguments.cpu_only:
             print("Running in CPU-only mode")
@@ -102,7 +102,8 @@ def _run_all_iterations(arguments: Namespace) -> None:
             _run_single_inference(iteration_arguments)
             successful_iterations += 1
         except Exception as error:
-            remove_path(iteration_arguments.output)
+            if iteration_arguments.output.is_file():
+                remove_path(iteration_arguments.output)
             failed_iterations += 1
             print(f"Warning: Inference failed for {iteration_name}; continuing: {error}", file=sys.stderr)
     print(
