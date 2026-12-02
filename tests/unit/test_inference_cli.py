@@ -57,7 +57,8 @@ def _write_split(split: Path, task_type: str) -> None:
 @pytest.fixture(params=["regression", "conditional_generation"])
 def inference_arguments(request, tmp_path: Path, config_factory):
     task = get_task(request.param)
-    config = config_factory(task_type=task.name, task_metadata={"scorer": "exact_match"})
+    task_metadata = {"scorer": "exact_match"} if task.name == "conditional_generation" else {}
+    config = config_factory(task_type=task.name, task_metadata=task_metadata)
     save_config_to_file(config)
     split = tmp_path / "test"
     _write_split(split, task.name)
@@ -94,3 +95,12 @@ def test_inference_without_references_skips_scoring_unless_evaluation_is_require
         assert run_inference_in_docker(arguments, require_evaluation=True) == 1
         docker.assert_not_called()
     assert f"Evaluation requires the reference file {split / task.reference_filename}" in capsys.readouterr().err
+
+
+def test_inference_refuses_references_that_the_model_container_could_read(inference_arguments, capsys):
+    arguments, split, task = inference_arguments
+    arguments.output = split / task.prediction_filename
+    with patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker:
+        assert run_inference_in_docker(arguments) == 1
+        docker.assert_not_called()
+    assert "outside input/, --agent-dir, --artifacts-dir and the --output folder" in capsys.readouterr().err
