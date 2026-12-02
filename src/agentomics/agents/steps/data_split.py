@@ -122,7 +122,7 @@ class DataSplitStep(AgentomicsAgenticStep):
                     if split_dirs[split_name].resolve() != provided_split.resolve():
                         raise ModelRetry(f"Use the provided split {provided_split}")
             try:
-                split_ids = get_task(self.config.task_type).read_split_ids(
+                split_ids = get_task(self.config.task_type).validate_and_read_split_ids(
                     split_dirs, agent_written,
                     dataset_dir=self.config.dataset_dir,
                     step_dir=self.config.current_step_dir,
@@ -173,7 +173,7 @@ class DataSplitStep(AgentomicsAgenticStep):
         if not generated_split_paths:
             return output
         get_task(self.config.task_type).write_agent_splits(
-            generated_split_paths,
+            set(generated_split_paths),
             dataset_dir=self.config.dataset_dir,
             step_dir=self.config.current_step_dir,
             task_metadata=self.config.task_metadata,

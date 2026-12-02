@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from agentomics.datasets.label_splits import validate_generated_split
+from agentomics.datasets.data_contract import validate_generated_split
 from agentomics.runtime.filesystem import (
     find_new_files_in_dir,
     rewrite_symlinks_to_absolute,

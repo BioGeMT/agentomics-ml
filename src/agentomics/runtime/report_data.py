@@ -99,7 +99,7 @@ def load_dataset_meta_from_config(config: Config) -> DatasetMeta:
     )
 
 
-def _find_versioned_split_labels(
+def _find_versioned_split_references(
     config: Config,
     split_name: str,
     split_version: int | None,
@@ -121,8 +121,8 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
 
     data_split_output = load_step_output(config, "data_split", iter_dir)
     split_version = getattr(data_split_output, "split_version", None)
-    train_csv = _find_versioned_split_labels(config, TRAIN_SPLIT, split_version)
-    val_csv = _find_versioned_split_labels(config, VALIDATION_SPLIT, split_version)
+    train_references = _find_versioned_split_references(config, TRAIN_SPLIT, split_version)
+    val_references = _find_versioned_split_references(config, VALIDATION_SPLIT, split_version)
 
     validation_evaluation_dir = iter_dir / ValidationEvaluationStep.step_id
     task = get_task(config.task_type)
@@ -130,8 +130,8 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
     val_preds = validation_evaluation_dir / task.evaluation_filename(VALIDATION_SPLIT)
 
     splits = [
-        SplitArtifacts("train", train_csv, train_preds, get_split_metrics(validation_metrics, "train")),
-        SplitArtifacts("validation", val_csv, val_preds, get_split_metrics(validation_metrics, "validation")),
+        SplitArtifacts("train", train_references, train_preds, get_split_metrics(validation_metrics, "train")),
+        SplitArtifacts("validation", val_references, val_preds, get_split_metrics(validation_metrics, "validation")),
     ]
 
     best_iter = load_best_iteration_snapshot_iteration(config)

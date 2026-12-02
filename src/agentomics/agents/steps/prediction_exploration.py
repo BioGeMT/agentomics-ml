@@ -43,13 +43,13 @@ class PredictionExplorationStep(AgentomicsAgenticStep):
         data_split = require_step_output(self.config, DataSplitStep.step_id, current_iteration_dir)
         validation_path = data_split.val_path
         task = get_task(self.config.task_type)
-        labels_path = Path(validation_path) / task.reference_filename
+        references_path = Path(validation_path) / task.reference_filename
         predictions_path = (
             self.config.archived_step_dir(ValidationEvaluationStep.step_id) / task.evaluation_filename("validation")
         )
         return f"""
             Your next task: Identify where the model's predictions on the validation set ({validation_path}) succeed, fail, and prediction biases.
-            The predictions of the inference script on the validation set are already in {predictions_path}, and the validation references are in {labels_path}.
+            The predictions of the inference script on the validation set are already in {predictions_path}, and the validation references are in {references_path}.
             Analyze these predictions; do not run inference again. To analyze a subset of the validation set, filter these predictions.
             If you need to write code for the analysis, create a separate script.
             """
