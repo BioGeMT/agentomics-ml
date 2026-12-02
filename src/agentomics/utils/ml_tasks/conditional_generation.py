@@ -187,7 +187,8 @@ class ConditionalGenerationTask(MLTask):
         return (
             f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and {self.reference_filename} "
             f"alongside {INPUT_DIR_NAME}/. "
-            "Reference samples link to requests by request_id. Each record stores its JSON value inline."
+            "Reference samples link to requests by request_id. Each record stores its JSON value inline, "
+            f"except that a request may instead give the path of a file relative to {INPUT_DIR_NAME}/."
         )
 
     def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:

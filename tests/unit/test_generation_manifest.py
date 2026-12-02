@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from agentomics.datasets.generation_manifest import read_manifest, validate_output_counts
@@ -36,11 +38,28 @@ def test_predictions_need_the_requested_output_count_for_known_requests(tmp_path
     ("rows", "error"),
     [
         ([{"id": "a", "value": "hello"}, {"id": "a", "value": "hello"}], r"requests\.jsonl:2: duplicate id"),
-        ([{"id": "a", "path": "sample.json"}], "unexpected fields: path"),
+        ([{"id": "a", "value": "hello", "path": "images/a.png"}], "exactly one of value or path"),
+        ([{"id": "a", "path": "images/missing.png"}], "path must name a file"),
+        ([{"id": "a", "path": "../outside.png"}], "path must stay within"),
+        ([{"id": "a", "path": "requests.jsonl"}], "cannot point to its own manifest"),
     ],
 )
-def test_requests_with_duplicate_ids_or_file_payloads_are_rejected(tmp_path, rows, error):
-    write_jsonl(tmp_path / "requests.jsonl", rows)
+def test_invalid_requests_are_rejected(tmp_path, rows, error):
+    (tmp_path / "outside.png").write_bytes(b"png")
+    input_dir = tmp_path / "input"
+    write_jsonl(input_dir / "requests.jsonl", rows)
+    (input_dir / "images").mkdir()
+    (input_dir / "images/a.png").write_bytes(b"png")
 
     with pytest.raises(ValueError, match=error):
-        read_manifest(tmp_path / "requests.jsonl", requests=True)
+        read_manifest(input_dir / "requests.jsonl", requests=True)
+
+
+def test_only_requests_can_point_to_files(tmp_path):
+    (tmp_path / "a.png").write_bytes(b"png")
+    write_jsonl(tmp_path / "requests.jsonl", [{"id": "a", "path": "a.png"}])
+    write_jsonl(tmp_path / "references.jsonl", [{"id": "r", "request_id": "a", "path": "a.png"}])
+
+    assert read_manifest(tmp_path / "requests.jsonl", requests=True)["a"].path == Path("a.png")
+    with pytest.raises(ValueError, match="unexpected fields: path"):
+        read_manifest(tmp_path / "references.jsonl")

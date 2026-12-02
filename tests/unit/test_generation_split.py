@@ -31,9 +31,12 @@ def test_request_selection_must_be_a_file_in_the_split_folder(tmp_path):
         read_request_selection(split, tmp_path)
 
 
-def test_split_keeps_only_the_selected_requests_and_their_references(tmp_path):
+def test_split_keeps_only_the_selected_requests_their_files_and_their_references(tmp_path):
     source = tmp_path / "train"
-    write_jsonl(source / "input/requests.jsonl", [{"id": "a", "value": "a"}, {"id": "b", "value": "b"}])
+    write_jsonl(source / "input/requests.jsonl", [{"id": "a", "path": "images/a.png"}, {"id": "b", "path": "images/b.png"}])
+    (source / "input/images").mkdir()
+    for name in ("a", "b"):
+        (source / f"input/images/{name}.png").write_bytes(name.encode())
     write_jsonl(source / "references.jsonl", [
         {"id": "1", "request_id": "a", "value": [1]},
         {"id": "2", "request_id": "b", "value": [2]},
@@ -44,3 +47,5 @@ def test_split_keeps_only_the_selected_requests_and_their_references(tmp_path):
     subset = read_generation_split(tmp_path / "validation")
     assert set(subset.requests) == {"b"}
     assert set(subset.references) == {"2"}
+    assert sorted(path.name for path in (tmp_path / "validation/input/images").iterdir()) == ["b.png"]
+    assert (tmp_path / "validation/input/images/b.png").read_bytes() == b"b"
