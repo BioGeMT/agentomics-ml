@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-import pandas as pd
 
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
 from agentomics.runtime.step_outputs import load_step_output
@@ -34,7 +33,7 @@ from reportlab.platypus import (
 )
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
-from agentomics.datasets.data_contract import LABELS_FILE_NAME, TRAIN_SPLIT, VALIDATION_SPLIT
+from agentomics.datasets.data_contract import TRAIN_SPLIT, VALIDATION_SPLIT
 
 # Data models
 @dataclass(frozen=True)
@@ -55,8 +54,8 @@ class RunMeta:
 @dataclass
 class SplitArtifacts:
     split_name: str  # train/validation/test*
-    labeled_csv: Optional[Path]
-    preds_csv: Optional[Path]
+    reference_path: Optional[Path]
+    predictions_path: Path
     metrics: Dict[str, float]
 
 @dataclass
@@ -160,14 +159,6 @@ def build_styles():
 def ensure_dir(p: Path) -> None:
     p.mkdir(parents=True, exist_ok=True)
 
-def safe_read_csv(path: Optional[Path]) -> Optional[pd.DataFrame]:
-    if not path or not path.exists():
-        return None
-    try:
-        return pd.read_csv(path)
-    except Exception:
-        return None
-
 def load_validation_metrics(config: Config, iter_dir: Path) -> Dict[str, float]:
     validation_output = load_step_output(
         config=config,
@@ -257,10 +248,9 @@ def gather_iteration_inputs(
             predictions_stem = test_metrics_path.name.removesuffix(".metrics.json")
             split_name = predictions_stem.removeprefix("eval_predictions_")
             test_preds = snapshot_dir / task.evaluation_filename(split_name)
-            test_labeled = None if task.uses_request_manifests else snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
             test_metrics = load_saved_metrics(test_metrics_path)
             splits.append(
-                SplitArtifacts(split_name, test_labeled, test_preds, test_metrics)
+                SplitArtifacts(split_name, task.saved_reference_path(test_preds), test_preds, test_metrics)
             )
 
     return IterationInputs(iteration=iteration, report_md=report_md, splits=splits)
@@ -271,17 +261,9 @@ def build_plots_for_split(
     plots_dir: Path,
     iteration: int,
 ) -> Dict[str, Path]:
-    task = get_task(meta.task_type)
-    if task.uses_request_manifests:
-        return {}
-    labeled = safe_read_csv(split.labeled_csv)
-    preds = safe_read_csv(split.preds_csv)
-    if labeled is None or preds is None:
-        return {}
-
     try:
-        plot_data = task.get_plot_data(
-            labeled, preds, meta.task_metadata,
+        plot_data = get_task(meta.task_type).get_plot_data(
+            split.reference_path, split.predictions_path, meta.task_metadata,
         )
     except Exception as e:
         print(f"[PLOTS SKIP] iter={iteration} split={split.split_name} :: {e}")

@@ -5,13 +5,10 @@ import os
 import traceback
 from pathlib import Path
 
-import pandas as pd
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 from agentomics.datasets.data_contract import (
-    ID_COLUMN_NAME,
     MINI_TRAIN_SPLIT,
-    PREDICTION_COLUMN_NAME,
     SUPPLEMENTARY_DIR_NAME,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
@@ -61,16 +58,11 @@ class ModelInferenceStep(AgentomicsAgenticStep):
         output_file_description = task.inference_output_description(
             load_dataset_metadata(self.config)["task_metadata"],
         )
-        coverage = (
-            "Generate the requested number of outputs for every request. Link each output using request_id."
-            if task.uses_request_manifests else
-            "Produce one prediction per input sample and preserve the input sample IDs."
-        )
 
         return f"""
         Your next task: create inference.py file.
         If your model can be accelerated by GPU, implement the code to use GPU.
-        {coverage}
+        The inference script must produce output for every single input in the --input folder. Don't skip any inputs.
         The inference script must use the same architecture as your current trained model from 'train.py' and use the artifacts produced by that script (located at '{model_training.path_to_artifacts_dir}').
         The inference script will be taking the following named arguments:
         --input (a split input folder path). This folder has the same structure as train/input and contains no labels.
@@ -136,7 +128,6 @@ class ModelInferenceStep(AgentomicsAgenticStep):
         evaluation_stage = "dry_run"
         split_path = Path(data_split.mini_train_path)
         task = get_task(self.config.task_type)
-        labels_path = split_path / task.reference_filename
         output_path = self.config.current_step_dir / task.evaluation_filename(evaluation_stage)
         inference_result = run_inference_on_split(
             split_path=split_path,
@@ -149,77 +140,35 @@ class ModelInferenceStep(AgentomicsAgenticStep):
             print("DRY RUN EVAL FAIL during inference:", inference_result.stderr)
             message = collapse_repeated_lines(f"Inference script validation failed: {str(inference_result)}")
             raise ModelRetry(concise_output(message))
-        if not task.uses_request_manifests:
-            self._validate_dry_run_predictions(
-                labels_path=labels_path,
-                predictions_path=output_path,
-                inference_result=inference_result,
-            )
-        self._compute_dry_run_metrics(
-            output_path=output_path,
-            labels_path=labels_path,
-            numeric_label_col=dataset_metadata.get("numeric_label_col"),
-            task_type=dataset_metadata["task_type"],
-            evaluation_stage=evaluation_stage,
-            task_metadata=self.config.task_metadata if task.uses_request_manifests else None,
-        )
-        print("DRY RUN EVAL SUCCESS")
-
-    def _validate_dry_run_predictions(self, labels_path: Path, predictions_path: Path, inference_result) -> None:
-        if not predictions_path.exists():
+        if not output_path.exists():
             inference_summary = concise_output(collapse_repeated_lines(str(inference_result)))
             raise ModelRetry(f"Inference doesn't produce predictions. Stderr/stdout: {inference_summary}")
-
         try:
-            predictions_df = pd.read_csv(predictions_path, dtype=str, keep_default_na=False) #TODO better naming
-        except Exception as error:
-            traceback_summary = concise_output(collapse_repeated_lines(traceback.format_exc()))
-            raise ModelRetry(f"Inference produced faulty predictions csv file. {error}\n{traceback_summary}") from error
-
-        required_columns = {ID_COLUMN_NAME, PREDICTION_COLUMN_NAME}
-        missing_columns = required_columns - set(predictions_df.columns)
-        if missing_columns:
-            raise ModelRetry(f"{predictions_path} is missing required columns: {sorted(missing_columns)}")
-
-        ids = predictions_df[ID_COLUMN_NAME].str.strip()
-        if (ids == "").any():
-            raise ModelRetry(f"{predictions_path} has an empty id")
-
-        duplicates = ids[ids.duplicated()].drop_duplicates().head(20).tolist()
-        if duplicates:
-            raise ModelRetry(
-                f"{predictions_path} contains duplicate ids. "
-                f"First (up to 20) duplicates: {duplicates}"
-            )
-
-        expected_ids = pd.read_csv(labels_path, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)[ID_COLUMN_NAME].tolist()
-        prediction_ids = set(ids.tolist())
-        expected_id_set = set(expected_ids)
-        
-        missing = sorted(expected_id_set - prediction_ids)[:20]
-        if missing:
-            raise ModelRetry(
-                "Inference script must produce a prediction for every labeled sample. "
-                f"First (up to 20) label ids missing from predictions: {missing}"
-            )
+            task.validate_predictions(split_path, output_path, self.config.task_metadata)
+        except ValueError as error:
+            raise ModelRetry(str(error)) from error
+        self._compute_dry_run_metrics(
+            output_path=output_path,
+            split_dir=split_path,
+            task_type=dataset_metadata["task_type"],
+            evaluation_stage=evaluation_stage,
+        )
+        print("DRY RUN EVAL SUCCESS")
 
     def _compute_dry_run_metrics(
         self,
         output_path: Path,
-        labels_path: Path,
-        numeric_label_col: str | None,
+        split_dir: Path,
         task_type: str,
         evaluation_stage: str,
-        task_metadata: dict | None = None,
     ) -> None:
         try:
             compute_metrics(
                 results_file=output_path,
-                labels_path=labels_path,
-                numeric_label_col=numeric_label_col,
+                split_dir=split_dir,
                 task_type=task_type,
                 evaluation_stage=evaluation_stage,
-                task_metadata=task_metadata,
+                task_metadata=self.config.task_metadata,
             )
             # TODO should this be in finally?
             remove_path(output_path)

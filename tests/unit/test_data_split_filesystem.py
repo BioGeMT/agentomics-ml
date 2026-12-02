@@ -4,9 +4,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from pydantic_ai import ModelRetry
 
-from agentomics.agents.steps.data_split import DataSplitStep
+from agentomics.datasets.label_splits import validate_generated_split
 from agentomics.runtime.filesystem import (
     find_new_files_in_dir,
     rewrite_symlinks_to_absolute,
@@ -98,8 +97,8 @@ def test_generated_split_rejects_unchanged_copy_of_source_file(tmp_path: Path):
     copied_file.parent.mkdir(parents=True)
     copied_file.write_text("hello", encoding="utf-8")
 
-    with pytest.raises(ModelRetry):
-        DataSplitStep.validate_generated_split(split, dataset_dir)
+    with pytest.raises(ValueError, match="must be symbolic links"):
+        validate_generated_split(split, dataset_dir)
 
 
 def test_generated_split_accepts_modified_source_file(tmp_path: Path):
@@ -112,7 +111,7 @@ def test_generated_split_accepts_modified_source_file(tmp_path: Path):
     modified_file.parent.mkdir(parents=True)
     modified_file.write_text("hello transformed", encoding="utf-8")
 
-    DataSplitStep.validate_generated_split(split, dataset_dir)
+    validate_generated_split(split, dataset_dir)
 
 
 def test_generated_split_accepts_symlink_to_source_file(tmp_path: Path):
@@ -125,4 +124,4 @@ def test_generated_split_accepts_symlink_to_source_file(tmp_path: Path):
     linked_file.parent.mkdir(parents=True)
     os.symlink(source_file, linked_file)
 
-    DataSplitStep.validate_generated_split(split, dataset_dir)
+    validate_generated_split(split, dataset_dir)

@@ -99,12 +99,15 @@ class RegressionTask(TabularMLTask):
             )
 
     def inference_output_description(self, metadata: dict) -> str:
-        return "A csv with columns 'id' and 'prediction', where 'prediction' contains the predicted continuous value."
+        return (
+            "A csv with columns 'id' and 'prediction', where 'id' is the input sample id "
+            "and 'prediction' contains the predicted continuous value."
+        )
 
-    def get_plot_data(
-        self, labeled: pd.DataFrame, predictions: pd.DataFrame, metadata: dict,
+    def get_plot_series(
+        self, labels: pd.DataFrame, predictions: pd.DataFrame, task_metadata: dict,
     ) -> dict[str, tuple[pd.Series, pd.Series]]:
-        values = merge_labels_and_preds(labeled, predictions, NUMERIC_LABEL_COLUMN_NAME, PREDICTION_COLUMN_NAME)
+        values = merge_labels_and_preds(labels, predictions, NUMERIC_LABEL_COLUMN_NAME, PREDICTION_COLUMN_NAME)
         return {"pred_vs_actual": values, "residuals_vs_pred": values, "residuals_hist": values}
 
 def _convert_labels(labels: pd.DataFrame, split_name: str) -> pd.DataFrame:

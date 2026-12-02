@@ -2,8 +2,9 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+import tempfile
 
-from agentomics.datasets.data_contract import INPUT_DIR_NAME
+from agentomics.datasets.data_contract import INPUT_DIR_NAME, TRAIN_SPLIT, VALIDATION_SPLIT
 from agentomics.datasets.generation_manifest import (
     PREDICTIONS_FILE_NAME,
     REFERENCES_FILE_NAME,
@@ -18,8 +19,11 @@ from agentomics.datasets.generation_split import (
     GenerationSplit,
     read_generation_requests,
     read_generation_split,
+    read_request_selection,
     request_selection_instructions,
+    write_generation_split,
 )
+from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
@@ -81,7 +85,6 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
 
 class ConditionalGenerationTask(MLTask):
     name = "conditional_generation"
-    uses_request_manifests = True
     reference_filename = REFERENCES_FILE_NAME
     prediction_filename = PREDICTIONS_FILE_NAME
 
@@ -110,6 +113,28 @@ class ConditionalGenerationTask(MLTask):
         validate_output_requirements(metadata)
         return {**metadata, "output_count": output_count(metadata.get("output_count", 1))}
 
+    def prepare_splits(
+        self, source_splits: dict[str, Path], destination_dir: Path, task_metadata: dict,
+        *, expected_input_structure: list[str] | None = None, fit: bool = False,
+        options: dict | None = None, copy_input: bool = False,
+    ) -> tuple[dict[str, int], dict]:
+        task_metadata = self.prepare_metadata(task_metadata)
+        splits = {name: self.validate_split(path, task_metadata) for name, path in source_splits.items()}
+        if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
+            overlaps = splits[TRAIN_SPLIT].requests.keys() & splits[VALIDATION_SPLIT].requests.keys()
+            if overlaps:
+                raise ValueError(f"Train and validation requests have overlapping IDs: {sorted(overlaps)[:10]}")
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=destination_dir) as temporary_dir:
+            staged = Path(temporary_dir)
+            for name, split in splits.items():
+                write_generation_split(split, set(split.requests), staged / name)
+            for name in splits:
+                destination = destination_dir / name
+                remove_path(destination)
+                (staged / name).rename(destination)
+        return {f"{name}_rows": len(split.requests) for name, split in splits.items()}, task_metadata
+
     def validate_split(
         self, directory: Path, metadata: dict, *, allow_missing_references: bool = False,
     ) -> GenerationSplit:
@@ -132,12 +157,46 @@ class ConditionalGenerationTask(MLTask):
         validate_output_values(predictions.values(), metadata)
         return predictions
 
-    def score_artifacts(self, split_dir: Path, predictions_path: Path, metadata: dict) -> dict[str, float]:
-        split = self.validate_split(split_dir, metadata)
+    def validate_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> None:
+        self.read_predictions(split_dir / INPUT_DIR_NAME, predictions_path, task_metadata)
+
+    def score_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> dict[str, float]:
+        split = self.validate_split(split_dir, task_metadata)
         predictions = self.read_predictions(
-            split_dir / INPUT_DIR_NAME, predictions_path, metadata, requests=split.requests,
+            split_dir / INPUT_DIR_NAME, predictions_path, task_metadata, requests=split.requests,
         )
-        return self.get_scorer(metadata).score(split, predictions_path, predictions, metadata)
+        return self.get_scorer(task_metadata).score(split, predictions_path, predictions, task_metadata)
+
+    def count_split_samples(self, split_dir: Path) -> int | None:
+        input_dir = split_dir / INPUT_DIR_NAME
+        return len(read_generation_requests(input_dir)) if (input_dir / REQUESTS_FILE_NAME).is_file() else None
+
+    def read_split_ids(
+        self, split_dirs: dict[str, Path], agent_written: set[Path],
+        *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
+    ) -> dict[str, set[str]]:
+        split_ids = {
+            name: read_request_selection(path, step_dir) if path in agent_written
+            else set(self.validate_split(path, task_metadata).requests)
+            for name, path in split_dirs.items()
+        }
+        if split_dirs[TRAIN_SPLIT] in agent_written:
+            all_ids = set(self.validate_split(dataset_dir / TRAIN_SPLIT, task_metadata).requests)
+            if split_ids[TRAIN_SPLIT] | split_ids[VALIDATION_SPLIT] != all_ids:
+                raise ValueError("Train and validation selections must partition the original requests")
+        return split_ids
+
+    def write_agent_splits(
+        self, agent_written: list[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
+    ) -> None:
+        source = self.validate_split(dataset_dir / TRAIN_SPLIT, task_metadata)
+        with tempfile.TemporaryDirectory(dir=step_dir) as temporary_dir:
+            staging = Path(temporary_dir)
+            for path in agent_written:
+                write_generation_split(source, read_request_selection(path, step_dir), staging / path.name)
+            for path in agent_written:
+                remove_path(path)
+                (staging / path.name).rename(path)
 
     def split_layout_description(self) -> str:
         return (

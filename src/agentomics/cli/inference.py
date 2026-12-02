@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from pathlib import Path
 
 from agentomics.cli.docker_utils import (
@@ -13,10 +14,13 @@ from agentomics.cli.docker_utils import (
 
 from agentomics.runtime.filesystem import resolve_inference_paths
 from agentomics.datasets.data_contract import INPUT_DIR_NAME
-from agentomics.runtime.read_write_utils import load_config_from_run_dir
+from agentomics.runtime.read_write_utils import (
+    iteration_output_path,
+    list_iteration_directories,
+    load_config_from_run_dir,
+)
 from agentomics.utils.config import Config
 from agentomics.utils.ml_tasks import get_task
-from agentomics.datasets.generation_split import read_generation_requests
 
 _FORWARDED_VARIABLES = (
     "WANDB_API_KEY",
@@ -43,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--input", dest="input_path", type=Path, required=True,
-        help="Input split directory, generation input directory, or tabular CSV file",
+        help="Split folder that contains input/, or a CSV file for tasks that accept one",
     )
     parser.add_argument(
         "--output", type=Path, required=True, help="Prediction output path"
@@ -89,25 +93,51 @@ def _run_inference_with_resolved_paths(
     *,
     require_evaluation: bool = False,
 ) -> int:
-    config = load_config_from_run_dir(arguments.agent_dir / Config.RUN_DIRNAME, missing_ok=True)
-    task = get_task(config.task_type) if config is not None else None
-    if task is not None and task.uses_request_manifests:
-        return _run_generation_in_docker(
-            arguments, task, config.task_metadata, extra_docker_arguments, require_evaluation=require_evaluation,
-        )
-    return _run_inference_container(arguments, extra_docker_arguments=extra_docker_arguments)
+    task = get_task(load_config_from_run_dir(arguments.agent_dir / Config.RUN_DIRNAME).task_type)
+    with tempfile.TemporaryDirectory() as staging_directory:
+        try:
+            split_dir = task.prepare_inference_split(
+                arguments.input_path, Path(staging_directory), label_column=arguments.label_col,
+            )
+            score = _check_references(arguments, split_dir / task.reference_filename, require_evaluation)
+        except (OSError, ValueError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        return_code = _run_inference_container(arguments, split_dir / INPUT_DIR_NAME, extra_docker_arguments)
+        if return_code != 0 or not score:
+            return return_code
+
+        if not arguments.all_iterations:
+            return _score_predictions_in_docker(arguments, split_dir, arguments.output, extra_docker_arguments)
+        predictions = [
+            iteration_output_path(arguments.output, iteration_directory, task.prediction_filename)
+            for iteration_directory in list_iteration_directories(arguments.agent_dir / Config.RUN_DIRNAME)
+        ]
+        results = [
+            _score_predictions_in_docker(arguments, split_dir, path, extra_docker_arguments)
+            for path in predictions if path.is_file()
+        ]
+        return 0 if 0 in results else 1
+
+
+def _check_references(arguments: argparse.Namespace, references: Path, require_evaluation: bool) -> bool:
+    """Return whether the predictions can be scored, after checking that the model cannot read the references."""
+    if not references.is_file():
+        if require_evaluation:
+            raise ValueError(f"Evaluation requires the reference file {references}")
+        return False
+    exposed_roots = [arguments.agent_dir, arguments.output.parent]
+    if arguments.artifacts_dir is not None:
+        exposed_roots.append(arguments.artifacts_dir)
+    if any(references.resolve().is_relative_to(root.resolve()) for root in exposed_roots):
+        raise ValueError(f"Keep {references} outside --agent-dir, --artifacts-dir and the --output folder")
+    return True
 
 
 def _run_inference_container(
-    arguments: argparse.Namespace,
-    generation_input: Path | None = None,
-    extra_docker_arguments: tuple[str, ...] = (),
+    arguments: argparse.Namespace, input_dir: Path, extra_docker_arguments: tuple[str, ...] = (),
 ) -> int:
     container_input = "/inference-input"
-    input_mount = (
-        f"src={generation_input},dst={container_input}/{INPUT_DIR_NAME}" if generation_input is not None else
-        f"src={arguments.input_path},dst={container_input}"
-    )
     python_arguments = [
         "-m",
         "agentomics.runtime.inference_workflow",
@@ -122,7 +152,7 @@ def _run_inference_container(
     ]
     mounts = [
         f"type=bind,src={arguments.agent_dir},dst=/agent,readonly",
-        f"type=bind,{input_mount},readonly",
+        f"type=bind,src={input_dir.resolve()},dst={container_input}/{INPUT_DIR_NAME},readonly",
         f"type=bind,src={arguments.output.parent},dst=/inference-output",
     ]
     if arguments.artifacts_dir is not None:
@@ -130,14 +160,10 @@ def _run_inference_container(
             f"type=bind,src={arguments.artifacts_dir},dst=/inference-artifacts,readonly"
         )
         python_arguments.extend(["--artifacts-dir", "/inference-artifacts"])
-    if arguments.label_col:
-        python_arguments.extend(["--label-col", arguments.label_col])
     if arguments.all_iterations:
         python_arguments.append("--all-iterations")
     if arguments.cpu_only:
         python_arguments.append("--cpu-only")
-    if arguments.wandb_prefix and generation_input is None:
-        python_arguments.extend(["--wandb-prefix", arguments.wandb_prefix])
 
     return run_python_in_docker(
         image=arguments.image,
@@ -149,71 +175,19 @@ def _run_inference_container(
     )
 
 
-def _validate_and_resolve_generation_input(
-    arguments: argparse.Namespace, task, metadata: dict, require_evaluation: bool,
-) -> tuple[Path, bool]:
-    """Return the request folder to mount and whether its predictions can be scored."""
-    source = arguments.input_path
-    input_dir = source / INPUT_DIR_NAME
-    if input_dir.is_dir():
-        split = task.validate_split(source, metadata, allow_missing_references=not require_evaluation)
-        score = split.references is not None or not task.get_scorer(metadata).requires_references
-        if split.references is not None:
-            exposed_roots = [arguments.agent_dir, arguments.output.parent]
-            if arguments.artifacts_dir is not None:
-                exposed_roots.append(arguments.artifacts_dir)
-            references = (source / task.reference_filename).resolve()
-            if any(references.is_relative_to(root) for root in exposed_roots):
-                raise ValueError("Inference mounts must keep the reference manifest outside model access")
-    else:
-        if require_evaluation:
-            raise ValueError(f"Evaluation requires a split directory containing {INPUT_DIR_NAME}/: {source}")
-        input_dir = source
-        read_generation_requests(input_dir)
-        score = False
-    return input_dir, score
-
-
-def _run_generation_in_docker(
-    arguments: argparse.Namespace, task, metadata: dict, extra_docker_arguments: tuple[str, ...] = (),
-    *, require_evaluation: bool = False,
+def _score_predictions_in_docker(
+    arguments: argparse.Namespace, split_dir: Path, predictions: Path, extra_docker_arguments: tuple[str, ...] = (),
 ) -> int:
-    try:
-        input_dir, score = _validate_and_resolve_generation_input(arguments, task, metadata, require_evaluation)
-    except (OSError, ValueError) as error:
-        print(f"Error: {error}", file=sys.stderr)
-        return 1
-    return_code = _run_inference_container(
-        arguments, generation_input=input_dir.resolve(), extra_docker_arguments=extra_docker_arguments,
-    )
-    if return_code != 0 or not score:
-        return return_code
-
-    if arguments.all_iterations:
-        run_dir = arguments.agent_dir / Config.RUN_DIRNAME
-        predictions = [
-            arguments.output.parent / f"{directory.name}_{task.prediction_filename}"
-            for directory in sorted(run_dir.glob(f"{Config.ITERATION_DIR_PREFIX}*"))
-            if directory.is_dir() and directory.name.removeprefix(Config.ITERATION_DIR_PREFIX).isdigit()
-        ]
-        predictions = [path for path in predictions if path.is_file()]
-    else:
-        predictions = [arguments.output]
-    results = [_score_generation_in_docker(arguments, path, task.reference_filename) for path in predictions]
-    return (0 if 0 in results else 1) if arguments.all_iterations else results[0]
-
-
-def _score_generation_in_docker(arguments: argparse.Namespace, predictions: Path, reference_filename: str) -> int:
     mounts = [
         f"type=bind,src={arguments.agent_dir},dst=/agent,readonly",
-        f"type=bind,src={arguments.input_path},dst=/evaluation-split,readonly",
+        f"type=bind,src={split_dir.resolve()},dst=/evaluation-split,readonly",
         f"type=bind,src={predictions.parent},dst=/inference-output",
     ]
     python_arguments = [
         "-m", "agentomics.runtime.evaluate",
         "--agent-dir", "/agent",
         "--predictions", f"/inference-output/{predictions.name}",
-        "--labels", f"/evaluation-split/{reference_filename}",
+        "--split", "/evaluation-split",
         "--output", f"/inference-output/{predictions.with_suffix('.metrics.json').name}",
     ]
     if arguments.wandb_prefix:
@@ -223,7 +197,7 @@ def _score_generation_in_docker(arguments: argparse.Namespace, predictions: Path
         cpu_only=True,
         mounts=mounts,
         python_arguments=python_arguments,
-        docker_arguments=docker_environment_arguments(*_FORWARDED_VARIABLES),
+        docker_arguments=docker_environment_arguments(*_FORWARDED_VARIABLES) + list(extra_docker_arguments),
         check=False,
     )
 

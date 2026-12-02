@@ -1,26 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-import json
 import shutil
-import tempfile
 import time
 from pathlib import Path
 from typing import cast
 
-import pandas as pd
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 from pydantic_ai import ModelRetry, RunContext
 
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
-from agentomics.datasets.generation_split import read_request_selection, write_generation_split
 from agentomics.runtime.filesystem import (
     chown_tree_to_root,
     create_absolute_symlink,
-    remove_path,
     rewrite_symlinks_to_absolute,
-    validate_symlinks_targets_in,
 )
 from agentomics.utils.ml_tasks import get_task
 from agentomics.runtime.read_write_utils import (
@@ -32,14 +26,9 @@ from agentomics.runtime.read_write_utils import (
 from agentomics.runtime.step_outputs import load_step_output
 from agentomics.run_logging.logging_helpers import log_split_is_allowed
 from agentomics.datasets.data_contract import (
-    ID_COLUMN_NAME,
-    INPUT_DIR_NAME,
-    LABELS_FILE_NAME,
-    METADATA_FILE_NAME,
     MINI_TRAIN_SPLIT,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
-    validate_splits,
 )
 
 class DataSplitOutput(AgenticStepOutput):
@@ -60,32 +49,6 @@ class DataSplitStep(AgentomicsAgenticStep):
     step_id = "data_split"
     display_name = "SPLITTING"
     output_type = DataSplitOutput
-
-    @staticmethod
-    def validate_generated_split(split_path: Path, dataset_dir: Path) -> None:
-        try:
-            validate_symlinks_targets_in(split_path, dataset_dir)
-        except ValueError as e:
-            raise ModelRetry(str(e))
-
-        dataset_train_input = dataset_dir / TRAIN_SPLIT / INPUT_DIR_NAME
-        split_input = split_path / INPUT_DIR_NAME
-        copied_files = []
-        for path in split_input.rglob("*"):
-            if path.is_symlink() or path.is_dir():
-                continue
-            # Assumes split mirrors the original structure.
-            # If the agent reorganized files, original.is_file() is False and we skip — no false positives but could have some false negatives.
-            original = dataset_train_input / path.relative_to(split_input)
-            if original.is_file() and path.stat().st_size == original.stat().st_size:
-                copied_files.append(path)
-        if copied_files:
-            names = [str(c.relative_to(split_path)) for c in copied_files[:10]]
-            raise ModelRetry(
-                f"Files in {split_path.name}/input/ that exist unchanged in the source dataset "
-                f"must be symbolic links, not copies. Up to first 10: {names}"
-            )
-
 
     def _get_split_strategy(self, split_version: int) -> str:
         for iteration in reversed(get_archived_iterations(self.config)):
@@ -110,13 +73,6 @@ class DataSplitStep(AgentomicsAgenticStep):
             return self.config.splits_dir / "split_0"
         n = int(latest.name.split("_")[1])
         return self.config.splits_dir / f"split_{n + 1}"
-
-    def _load_expected_input_structure(self) -> list[str]:
-        metadata_path = self.config.dataset_dir / METADATA_FILE_NAME
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        if "input_structure" not in metadata:
-            raise ValueError(f"{metadata_path} is missing input_structure")
-        return metadata["input_structure"]
 
     def _move_split_to_versioned_dir(self, result: DataSplitOutput, flag_as_changed: bool) -> DataSplitOutput:
         train_path = Path(result.train_path)
@@ -146,41 +102,6 @@ class DataSplitStep(AgentomicsAgenticStep):
             return [Path(result.mini_train_path)]
         return split_paths
 
-    def _generation_split_ids(self, task, result: DataSplitOutput) -> tuple[set[str], set[str], set[str]]:
-        paths = (Path(result.train_path), Path(result.val_path), Path(result.mini_train_path))
-        generated = set(self._get_generated_split_paths(result))
-        if not generated:
-            train, val, mini = (set(task.validate_split(path, self.config.task_metadata).requests) for path in paths)
-            return train, val, mini
-
-        source_train = self.config.dataset_dir / TRAIN_SPLIT
-        source_val = self.config.dataset_dir / VALIDATION_SPLIT
-        split_ids = []
-        for index, path in enumerate(paths):
-            if path not in generated:
-                source_path = source_train if index == 0 else source_val
-                if path.resolve() != source_path.resolve():
-                    raise ValueError(f"Use the provided split {source_path}")
-                split_ids.append(set(task.validate_split(path, self.config.task_metadata).requests))
-                continue
-            split_ids.append(read_request_selection(path, self.config.current_step_dir))
-        train_ids, val_ids, mini_ids = split_ids
-        if not self._is_mini_train_only():
-            all_ids = set(task.validate_split(source_train, self.config.task_metadata).requests)
-            if train_ids | val_ids != all_ids:
-                raise ValueError("Train and validation selections must partition the original requests")
-        return train_ids, val_ids, mini_ids
-
-    def _materialize_generation_splits(self, task, selections: dict[Path, set[str]]) -> None:
-        source = task.validate_split(self.config.dataset_dir / TRAIN_SPLIT, self.config.task_metadata)
-        with tempfile.TemporaryDirectory(dir=self.config.current_step_dir) as temporary_dir:
-            staging = Path(temporary_dir)
-            for path, ids in selections.items():
-                write_generation_split(source, ids, staging / path.name)
-            for path in selections:
-                remove_path(path)
-                (staging / path.name).rename(path)
-
     def step_validators(self) -> list[Callable]:
         async def validate_split_dataset(ctx: RunContext[dict], result: AgenticStepOutput) -> AgenticStepOutput:
             result = cast(DataSplitOutput, result)
@@ -193,25 +114,25 @@ class DataSplitStep(AgentomicsAgenticStep):
                     f"train_path='{TRAIN_SPLIT}', val_path='{VALIDATION_SPLIT}', mini_train_path='{MINI_TRAIN_SPLIT}'. "
                     f"Received: train_path='{train_path.name}', val_path='{val_path.name}', mini_train_path='{mini_train_path.name}'."
                 )
-            task = get_task(self.config.task_type)
+            split_dirs = {TRAIN_SPLIT: train_path, VALIDATION_SPLIT: val_path, MINI_TRAIN_SPLIT: mini_train_path}
+            agent_written = set(self._get_generated_split_paths(result))
+            if agent_written and self._is_mini_train_only():
+                for split_name in (TRAIN_SPLIT, VALIDATION_SPLIT):
+                    provided_split = self.config.dataset_dir / split_name
+                    if split_dirs[split_name].resolve() != provided_split.resolve():
+                        raise ModelRetry(f"Use the provided split {provided_split}")
             try:
-                if task.uses_request_manifests:
-                    train_ids, val_ids, mini_train_ids = self._generation_split_ids(task, result)
-                else:
-                    validate_splits(
-                        {TRAIN_SPLIT: train_path, VALIDATION_SPLIT: val_path, MINI_TRAIN_SPLIT: mini_train_path},
-                        self._load_expected_input_structure(),
-                    )
-                    train_df, val_df, mini_train_df = (
-                        pd.read_csv(path / LABELS_FILE_NAME, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
-                        for path in (train_path, val_path, mini_train_path)
-                    )
-                    train_ids, val_ids, mini_train_ids = (
-                        set(frame[ID_COLUMN_NAME]) for frame in (train_df, val_df, mini_train_df)
-                    )
-                    task.validate_mini_train(train_df, mini_train_df)
+                split_ids = get_task(self.config.task_type).read_split_ids(
+                    split_dirs, agent_written,
+                    dataset_dir=self.config.dataset_dir,
+                    step_dir=self.config.current_step_dir,
+                    task_metadata=self.config.task_metadata,
+                )
             except (OSError, ValueError) as exc:
                 raise ModelRetry(str(exc)) from exc
+            train_ids, val_ids, mini_train_ids = (
+                split_ids[split_name] for split_name in (TRAIN_SPLIT, VALIDATION_SPLIT, MINI_TRAIN_SPLIT)
+            )
 
             overlapping_ids = train_ids & val_ids
             if overlapping_ids:
@@ -236,11 +157,7 @@ class DataSplitStep(AgentomicsAgenticStep):
 
             if train_path.parent != val_path.parent or train_path.parent != mini_train_path.parent:
                 raise ModelRetry("Train, validation, and mini_train split folders must be in the same directory.")
-            generated_split_paths = self._get_generated_split_paths(result)
-            if not task.uses_request_manifests:
-                for split_path in generated_split_paths:
-                    self.validate_generated_split(split_path, self.config.dataset_dir)
-            if not generated_split_paths:
+            if not self._get_generated_split_paths(result):
                 result.split_version = int(train_path.parent.name.removeprefix("split_"))
                 result.splitting_strategy = self._get_split_strategy(result.split_version)
             return result
@@ -255,11 +172,12 @@ class DataSplitStep(AgentomicsAgenticStep):
         generated_split_paths = self._get_generated_split_paths(output)
         if not generated_split_paths:
             return output
-        task = get_task(self.config.task_type)
-        if task.uses_request_manifests:
-            self._materialize_generation_splits(task, {
-                path: read_request_selection(path, self.config.current_step_dir) for path in generated_split_paths
-            })
+        get_task(self.config.task_type).write_agent_splits(
+            generated_split_paths,
+            dataset_dir=self.config.dataset_dir,
+            step_dir=self.config.current_step_dir,
+            task_metadata=self.config.task_metadata,
+        )
         is_mini_train_only = self._is_mini_train_only()
         if is_mini_train_only:
             for split_name in [TRAIN_SPLIT, VALIDATION_SPLIT]:
