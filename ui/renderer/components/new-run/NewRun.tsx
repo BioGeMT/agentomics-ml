@@ -1,5 +1,5 @@
 import type { Accounts, CheckResult, DesktopApi, Provider, RunEntry } from "@agentomics/contract";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useModels } from "@/hooks/useModels";
 import { useSelectedImage } from "@/hooks/useSelectedImage";
 import { availableProviders } from "@/model/accounts";
@@ -40,11 +40,15 @@ export function NewRun({ api, accounts, dropped, dockerReady, runs, source, fork
     if (offered && source?.provider) setChoice(`${source.provider}::${source.model}`);
   }, [offered, source, setChoice]);
 
+  // The folder chosen last: a check (or a download's re-check) that ends after another folder was chosen is dropped.
+  const current = useRef<string | null>(null);
   async function loadFolder(chosen: string) {
+    current.current = chosen;
     setFolder(chosen);
     setError(null);
     setCheck("checking");
-    setCheck(await api.checkDataset(chosen, image ?? undefined));
+    const result = await api.checkDataset(chosen, image ?? undefined);
+    if (current.current === chosen) setCheck(result);
   }
 
   // Progress only for this download (Settings can download images too).
@@ -55,7 +59,7 @@ export function NewRun({ api, accounts, dropped, dockerReady, runs, source, fork
     setDownload({ name, done: 0, total: 0, status: "" });
     const result = await api.pullImage(name);
     setDownload(result.ok ? null : { error: result.error ?? "The download failed." });
-    if (result.ok && folder) loadFolder(folder);
+    if (result.ok && current.current) loadFolder(current.current);
   }
 
   useEffect(() => {
