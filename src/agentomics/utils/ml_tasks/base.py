@@ -224,6 +224,7 @@ class TabularMLTask(MLTask):
 
     reference_filename = LABELS_FILE_NAME
     prediction_filename = "predictions.csv"
+    ID_COLUMN_DESCRIPTION = "the input sample id, preserved exactly as in the input data"
 
     @abstractmethod
     def default_validation_metric(self) -> str:

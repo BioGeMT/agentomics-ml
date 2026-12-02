@@ -10,7 +10,7 @@ from agentomics.datasets.data_contract import (
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
 )
-from agentomics.utils.ml_tasks import MLTask, get_task, get_task_names, get_tasks
+from agentomics.utils.ml_tasks import MLTask, get_task, get_tasks
 from agentomics.utils.user_input import get_user_input_for_int
 
 console = Console()
@@ -110,10 +110,8 @@ def interactive_dataset_selection(datasets: list[dict]) -> str | None:
 def select_task_type(train_split: Path, interactive=False) -> str:
     tasks = _matching_tasks(train_split)
     if not tasks:
-        raise ValueError(
-            f"No task type matches the files in {train_split}. "
-            f"Available task types: {', '.join(get_task_names())}."
-        )
+        expected_files = ", ".join(f"{task.reference_filename} ({task.name})" for task in get_tasks())
+        raise ValueError(f"{train_split} contains none of the reference files of the task types: {expected_files}.")
     task_names = [task.name for task in tasks]
     if not interactive or not sys.stdin.isatty():
         raise ValueError(

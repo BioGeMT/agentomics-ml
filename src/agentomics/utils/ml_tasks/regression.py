@@ -100,7 +100,7 @@ class RegressionTask(TabularMLTask):
 
     def inference_output_description(self, metadata: dict) -> str:
         return (
-            "A csv with columns 'id' and 'prediction', where 'id' is the input sample id "
+            f"A csv with columns 'id' and 'prediction', where 'id' is {self.ID_COLUMN_DESCRIPTION} "
             "and 'prediction' contains the predicted continuous value."
         )
 
