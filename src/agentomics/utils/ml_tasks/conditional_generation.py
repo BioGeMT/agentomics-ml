@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import tempfile
 
-from agentomics.datasets.data_contract import INPUT_DIR_NAME, TRAIN_SPLIT, VALIDATION_SPLIT
+from agentomics.datasets.data_contract import INPUT_DIR_NAME, TRAIN_SPLIT, VALIDATION_SPLIT, validate_input_structure
 from agentomics.datasets.generation_manifest import (
     PREDICTIONS_FILE_NAME,
     REFERENCES_FILE_NAME,
@@ -110,11 +110,12 @@ class ConditionalGenerationTask(MLTask):
 
     def prepare_splits(
         self, source_splits: dict[str, Path], destination_dir: Path, task_metadata: dict,
-        *, expected_input_structure: list[str] | None = None, fit: bool = False,
-        options: dict | None = None, copy_input: bool = False,
+        *, input_structure: list[str], fit: bool, options: dict, copy_input: bool = False,
     ) -> tuple[dict[str, int], dict]:
         task_metadata = self.prepare_metadata(task_metadata)
         splits = {name: self.validate_split(path, task_metadata) for name, path in source_splits.items()}
+        for split in splits.values():
+            validate_input_structure(split.directory / INPUT_DIR_NAME, input_structure)
         if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
             overlaps = splits[TRAIN_SPLIT].requests.keys() & splits[VALIDATION_SPLIT].requests.keys()
             if overlaps:

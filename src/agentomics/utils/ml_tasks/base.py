@@ -15,7 +15,6 @@ from agentomics.datasets.data_contract import (
     NUMERIC_LABEL_COLUMN_NAME,
     PREDICTION_COLUMN_NAME,
     TRAIN_SPLIT,
-    record_input_dir_structure,
     validate_and_read_labels,
     validate_split_entries,
     validate_splits,
@@ -40,8 +39,7 @@ class MLTask(ABC):
     @abstractmethod
     def prepare_splits(
         self, source_splits: dict[str, Path], destination_dir: Path, task_metadata: dict,
-        *, expected_input_structure: list[str] | None = None, fit: bool = False,
-        options: dict | None = None, copy_input: bool = False,
+        *, input_structure: list[str], fit: bool, options: dict, copy_input: bool = False,
     ) -> tuple[dict[str, int], dict]:
         """Validate the source splits of a dataset and write the prepared splits.
 
@@ -50,12 +48,14 @@ class MLTask(ABC):
         prepared split to `destination_dir / <split name>`.
 
         `task_metadata` is the dataset's `task_metadata` from its metadata.json.
-        `expected_input_structure` is the training run's input structure when
-        preparing a test split; `None` means the train split defines it. `fit`
-        and `options` are passed on by the train and validation preparation, as
-        described in `TabularMLTask.validate_and_numericalize_labels`. With
-        `copy_input=True`, copy `input/` instead of linking it, because the source
-        is a temporary folder.
+        `input_structure` lists the top-level entries of `train/input/`, which
+        every prepared split's `input/` must match. With `fit=True` (train and
+        validation splits), the task may derive `task_metadata` values from the
+        splits; with `fit=False` (a test split), it reuses `task_metadata`.
+        `options` holds the user's other choices, from metadata.json and the
+        command line, keyed by name; a task reads the keys it knows and ignores
+        the rest. With `copy_input=True`, the prepared split must hold a copy of
+        `input/`, not a link, because the source is a temporary folder.
 
         Return the sample count of each split keyed `<split name>_rows`, and the
         prepared `task_metadata` that is saved in the prepared metadata.json and
@@ -231,14 +231,10 @@ class TabularMLTask(MLTask):
 
     def prepare_splits(
         self, source_splits: dict[str, Path], destination_dir: Path, task_metadata: dict,
-        *, expected_input_structure: list[str] | None = None, fit: bool = False,
-        options: dict | None = None, copy_input: bool = False,
+        *, input_structure: list[str], fit: bool, options: dict, copy_input: bool = False,
     ) -> tuple[dict[str, int], dict]:
         for split_name, split_path in source_splits.items():
             validate_split_entries(split_path, split_name)
-        input_structure = expected_input_structure or record_input_dir_structure(
-            source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME
-        )
         split_labels = load_split_label_dfs(source_splits)
         numeric_split_labels, label_metadata = self.validate_and_numericalize_labels(
             split_labels, task_metadata, fit=fit, options=options,
