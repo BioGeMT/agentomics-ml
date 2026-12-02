@@ -147,6 +147,17 @@ class ConditionalGenerationTask(MLTask):
         validate_output_values(predictions.values(), metadata)
         return predictions
 
+    def prepare_inference_split(
+        self, input_path: Path, staging_dir: Path, task_metadata: dict, *, label_column: str | None,
+    ) -> Path:
+        split_dir = super().prepare_inference_split(input_path, staging_dir, task_metadata, label_column=label_column)
+        # Fail before the model runs: the requests, and the references when present, must be valid.
+        if (split_dir / self.reference_filename).exists():
+            self.validate_split(split_dir, task_metadata)
+        else:
+            read_generation_requests(split_dir / INPUT_DIR_NAME)
+        return split_dir
+
     def validate_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> None:
         self.read_predictions(split_dir / INPUT_DIR_NAME, predictions_path, task_metadata)
 

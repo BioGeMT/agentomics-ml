@@ -159,16 +159,20 @@ class MLTask(ABC):
         """
         raise NotImplementedError
 
-    def prepare_inference_split(self, input_path: Path, staging_dir: Path, *, label_column: str | None) -> Path:
-        """Return the split folder for the `--input` of an inference command.
+    def prepare_inference_split(
+        self, input_path: Path, staging_dir: Path, task_metadata: dict, *, label_column: str | None,
+    ) -> Path:
+        """Return the split folder to run inference on, for the input path a user gave.
 
         The default accepts a folder that contains `input/` and, optionally, the
         task's `reference_filename`. A task that accepts other inputs, such as a
-        CSV file, converts them into a split in the empty `staging_dir`.
-        `label_column` names the column with references in such a file.
+        CSV file, converts them into a split in the empty `staging_dir`;
+        `label_column` names the column that holds the references in such a file,
+        and tasks that take no such file ignore it. Raise `ValueError` for an
+        input the task cannot use, before the model runs.
         """
         if not (input_path / INPUT_DIR_NAME).is_dir():
-            raise ValueError(f"--input must be a folder that contains {INPUT_DIR_NAME}/: {input_path}")
+            raise ValueError(f"Expected a folder that contains {INPUT_DIR_NAME}/: {input_path}")
         return input_path
 
     @abstractmethod
@@ -317,9 +321,11 @@ class TabularMLTask(MLTask):
         predictions = predictions.iloc[matched["prediction_row"]].reset_index(drop=True)
         return self.score(labels, predictions)
 
-    def prepare_inference_split(self, input_path: Path, staging_dir: Path, *, label_column: str | None) -> Path:
+    def prepare_inference_split(
+        self, input_path: Path, staging_dir: Path, task_metadata: dict, *, label_column: str | None,
+    ) -> Path:
         if input_path.is_dir():
-            return super().prepare_inference_split(input_path, staging_dir, label_column=label_column)
+            return super().prepare_inference_split(input_path, staging_dir, task_metadata, label_column=label_column)
         convert_inference_csv(csv_path=input_path, output_split_dir=staging_dir, label_column=label_column)
         return staging_dir
 
