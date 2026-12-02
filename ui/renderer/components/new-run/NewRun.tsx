@@ -5,6 +5,7 @@ import { useSelectedImage } from "@/hooks/useSelectedImage";
 import { availableProviders } from "@/model/accounts";
 import { invokeError } from "@/model/errors";
 import { DatasetCard } from "../dataset/DatasetCard";
+import type { DownloadState } from "../dataset/ImageDownload";
 import { ForkCard } from "./ForkCard";
 import { ForkPicker } from "./ForkPicker";
 import { GoalField } from "./GoalField";
@@ -29,6 +30,7 @@ export function NewRun({ api, accounts, dropped, dockerReady, runs, source, fork
   const [userPrompt, setUserPrompt] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [download, setDownload] = useState<DownloadState>(null);
   const done = source?.summary?.done ?? 0;
   const [kept, setKept] = useState(forkAt && forkAt >= 1 && forkAt <= done ? forkAt : done);
   const [change, setChange] = useState("");
@@ -43,6 +45,17 @@ export function NewRun({ api, accounts, dropped, dockerReady, runs, source, fork
     setError(null);
     setCheck("checking");
     setCheck(await api.checkDataset(chosen, image ?? undefined));
+  }
+
+  // Progress only for this download (Settings can download images too).
+  useEffect(() => api.onPullProgress((p) => setDownload((current) => (current && !("error" in current) && current.name === p.name ? p : current))), [api]);
+
+  // The image the check needs isn't on this computer yet: download it, then check the dataset again.
+  async function downloadImage(name: string) {
+    setDownload({ name, done: 0, total: 0, status: "" });
+    const result = await api.pullImage(name);
+    setDownload(result.ok ? null : { error: result.error ?? "The download failed." });
+    if (result.ok && folder) loadFolder(folder);
   }
 
   useEffect(() => {
@@ -92,7 +105,7 @@ export function NewRun({ api, accounts, dropped, dockerReady, runs, source, fork
       <div className="new-run-data">
         {source
           ? <ForkCard source={source} kept={kept} onKept={setKept} />
-          : <DatasetCard folder={folder} check={check} onChoose={chooseFolder} onExample={tryExample} onUse={loadFolder} onReveal={(path) => api.showFolder(path)} />}
+          : <DatasetCard folder={folder} check={check} download={download} onChoose={chooseFolder} onExample={tryExample} onUse={loadFolder} onReveal={(path) => api.showFolder(path)} onDownload={downloadImage} />}
         {!source && !folder && <ForkPicker runs={runs} />}
       </div>
 

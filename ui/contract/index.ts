@@ -19,7 +19,7 @@ export type PullProgress = { name: string; done: number; total: number; status: 
 export type DatasetDetails = { title?: string; classes?: Record<string, number>; features?: number };
 export type CheckResult =
   | { ok: true; summary: Record<string, any>; details?: DatasetDetails }
-  | { ok: false; error: string; suggestion?: string };
+  | { ok: false; error: string; suggestion?: string; /** An official image that isn't downloaded yet: the app offers to download it. */ missingImage?: string };
 
 export type StartRunOptions = {
   folder: string;

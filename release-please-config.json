@@ -11,6 +11,11 @@
       "include-v-in-tag": true,
       "include-v-in-release-name": true,
       "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        { "type": "json", "path": "ui/desktop/package.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "ui/desktop/package-lock.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "ui/desktop/package-lock.json", "jsonpath": "$.packages[''].version" }
+      ],
       "pull-request-title-pattern": "chore: release ${version}",
       "draft": false,
       "prerelease": false,

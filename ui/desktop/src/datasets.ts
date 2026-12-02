@@ -4,7 +4,7 @@ import type { CheckResult, DatasetDetails } from "@agentomics/contract";
 import fs from "node:fs";
 import path from "node:path";
 import { imagePlatform, requireDirectory, requireImage, run } from "./exec";
-import { selectedImage } from "./images";
+import { OFFICIAL, selectedImage } from "./images";
 import { CONTAINER_PYTHON, REPO_ROOT } from "./paths";
 
 /** A prepared copy (what Agentomics makes from a dataset) rather than a dataset to start from, with its original if found. */
@@ -80,7 +80,11 @@ export async function checkDataset(folder: unknown, chosen?: unknown): Promise<C
     };
   }
   const platform = await imagePlatform(image);
-  if (!platform) return { ok: false, error: `Docker image ${image} was not found. Build or pull it first.` };
+  if (!platform) {
+    return image.startsWith(`${OFFICIAL}:`)
+      ? { ok: false, error: `Docker image ${image} isn't on this computer yet. Download it to check the dataset.`, missingImage: image }
+      : { ok: false, error: `Docker image ${image} was not found. Build or pull it first.` };
+  }
   const script = [
     "import json, warnings",
     "warnings.filterwarnings('ignore')",

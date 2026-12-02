@@ -107,6 +107,12 @@
         }
       ]
     },
+    "appImage": {
+      "artifactName": "Agentomics-${version}-x86_64.AppImage"
+    },
+    "deb": {
+      "artifactName": "agentomics_${version}_amd64.deb"
+    },
     "nsis": {
       "artifactName": "Agentomics-${version}-x64-setup.exe",
       "oneClick": false,
