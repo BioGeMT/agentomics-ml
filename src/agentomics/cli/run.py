@@ -240,11 +240,8 @@ def _run_inference_on_test_input(
     test_input: Path,
 ) -> int:
     print(f"Evaluating the best iteration on {test_input.name}: {test_input}")
-    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME, missing_ok=True)
-    prediction_filename = (
-        get_task(config.task_type).evaluation_filename(test_input.name)
-        if config is not None else f"eval_predictions_{test_input.name}.csv"
-    )
+    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME)
+    prediction_filename = get_task(config.task_type).evaluation_filename(test_input.name)
     return run_inference_in_docker(
         argparse.Namespace(
             image=image,

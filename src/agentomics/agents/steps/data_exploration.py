@@ -28,7 +28,7 @@ class DataExplorationOutput(AgenticStepOutput):
     )
     id_to_sample_info: str = Field(
         description="""
-        How sample IDs or generation request IDs relate to the data in input/.
+        How the IDs in a split relate to the data in input/.
         For example: IDs are row indices in a single CSV file, filename stems of per-sample files, or a column value in a tabular file.
         This must be concrete and specific enough for downstream steps to correctly load data for a given ID without re-exploring.
         """

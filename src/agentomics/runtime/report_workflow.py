@@ -24,8 +24,8 @@ def _write_outputs_readme(workspace_directory: Path, agent_id: str) -> None:
     if metadata_path.is_file():
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         best_iteration = str(metadata.get("iteration", best_iteration))
-    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME, missing_ok=True)
-    prediction_filename = get_task(config.task_type).prediction_filename if config else "predictions.csv"
+    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME)
+    prediction_filename = get_task(config.task_type).prediction_filename
 
     content = f"""# Agentomics Run
 
