@@ -1,4 +1,5 @@
 import io
+import json
 import subprocess
 import sys
 import zipfile
@@ -119,6 +120,12 @@ def write_split_folder(split_path: Path, row_id: str = "row-1") -> None:
         f"id,numeric_label\n{row_id},0\n",
         encoding="utf-8",
     )
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    """Write rows as JSON Lines, including rows that a manifest reader must reject."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
 
 def create_zip_archive(members: list[tuple[str, bytes]]) -> bytes:
