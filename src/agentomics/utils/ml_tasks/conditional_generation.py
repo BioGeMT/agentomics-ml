@@ -91,11 +91,8 @@ class ConditionalGenerationTask(MLTask):
     def metrics(self) -> dict[str, Metric]:
         return {name: metric for scorer in GENERATION_SCORERS.values() for name, metric in scorer.metrics.items()}
 
-    def default_validation_metric(self) -> str:
-        return GENERATION_SCORERS["exact_match"].default_metric
-
-    def validation_metrics(self, metadata: dict) -> tuple[str, dict[str, Metric]]:
-        scorer = self.get_scorer(metadata)
+    def validation_metrics(self, task_metadata: dict) -> tuple[str, dict[str, Metric]]:
+        scorer = self.get_scorer(task_metadata)
         return scorer.default_metric, scorer.metrics
 
     @staticmethod
@@ -219,7 +216,7 @@ class ConditionalGenerationTask(MLTask):
         constraints = {key: value for key, value in metadata.items() if key.startswith("output_") and key != "output_count"}
         return (
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
-            "Read request IDs from input/requests.jsonl and honor each request's output_count, "
+            f"Read request IDs from {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and honor each request's output_count, "
             f"using {metadata.get('output_count', 1)} as the default. Store each generated sample "
             "inline as a JSON value."
             + (f" Follow these output constraints: {constraints}." if constraints else "")
