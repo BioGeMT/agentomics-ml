@@ -172,7 +172,7 @@ class ClassificationTask(TabularMLTask):
             f"- '{self.PROBABILITY_COLUMN_PREFIX}{class_id}': probability for class {class_id} (float)"
             for class_id in sorted(metadata["label_to_scalar"].values())
         )
-        return ("A csv with columns:\n- 'id': the input sample id\n"
+        return (f"A csv with columns:\n- 'id': {self.ID_COLUMN_DESCRIPTION}\n"
                 f"- 'prediction': the predicted class (int)\n{probability_columns}")
 
     def get_plot_series(

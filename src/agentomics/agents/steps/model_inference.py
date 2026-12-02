@@ -62,10 +62,10 @@ class ModelInferenceStep(AgentomicsAgenticStep):
         return f"""
         Your next task: create inference.py file.
         If your model can be accelerated by GPU, implement the code to use GPU.
-        The inference script must produce output for every single input in the --input folder. Don't skip any inputs.
+        The inference script must produce output for every single input sample. Don't skip any samples.
         The inference script must use the same architecture as your current trained model from 'train.py' and use the artifacts produced by that script (located at '{model_training.path_to_artifacts_dir}').
         The inference script will be taking the following named arguments:
-        --input (a split input folder path). This folder has the same structure as train/input and contains no labels.
+        --input (a split input folder path). This folder has the same structure as train/input and contains no references, such as labels.
         --output (the output file path). {output_file_description}
         --artifacts-dir (the folder that contains training artifacts from the training step that are needed to run inference (for example model weights, tokenizers, etc..). The following dir should be used as a default: '{model_training.path_to_artifacts_dir}'. If a different path is provided, your script must adapt to the new source. You can assume the artifact files will always have the same name.
         The script must not accept any other parameters.
@@ -140,7 +140,7 @@ class ModelInferenceStep(AgentomicsAgenticStep):
             print("DRY RUN EVAL FAIL during inference:", inference_result.stderr)
             message = collapse_repeated_lines(f"Inference script validation failed: {str(inference_result)}")
             raise ModelRetry(concise_output(message))
-        if not output_path.exists():
+        if not output_path.is_file():
             inference_summary = concise_output(collapse_repeated_lines(str(inference_result)))
             raise ModelRetry(f"Inference doesn't produce predictions. Stderr/stdout: {inference_summary}")
         try:
