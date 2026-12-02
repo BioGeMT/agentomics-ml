@@ -96,8 +96,9 @@ def prepare_dataset(
         task_type or source_metadata.get("task_type")
         or select_task_type(source_splits[TRAIN_SPLIT], interactive=interactive)
     )
+    input_structure = record_input_dir_structure(source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME)
     counts, task_metadata = task.prepare_splits(
-        source_splits, destination_dir, task_metadata, fit=fit,
+        source_splits, destination_dir, task_metadata, input_structure=input_structure, fit=fit,
         options={
             "source_metadata": source_metadata,
             "positive_class": positive_class,
@@ -110,7 +111,7 @@ def prepare_dataset(
         "task_type": task.name,
         "task_metadata": task_metadata,
         "splits": {"validation_rows": None, **counts},
-        "input_structure": record_input_dir_structure(source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME),
+        "input_structure": input_structure,
         "prepared": True,
     }
 
@@ -216,7 +217,7 @@ def prepare_test_dataset(
 
     counts, task_metadata = task.prepare_splits(
         {TEST_SPLIT_PREFIX: test_source}, destination_dir, {} if task_metadata is None else task_metadata,
-        expected_input_structure=input_structure, copy_input=csv_test_dataset,
+        input_structure=input_structure, fit=False, options={}, copy_input=csv_test_dataset,
     )
     test_metadata = {
         "task_type": task.name,

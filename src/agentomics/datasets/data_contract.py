@@ -97,7 +97,7 @@ def _validate_split_folder(
 
     validate_split_entries(split_path, split_name)
     validate_and_read_labels(labels_path, NUMERIC_LABEL_COLUMN_NAME, require_numeric_values=True)
-    _validate_input_structure(input_path, expected_input_structure)
+    validate_input_structure(input_path, expected_input_structure)
 
 def _format_input_structure_mismatch(input_dir: Path, entries: list[str]) -> list[str]:
     formatted_entries = []
@@ -110,7 +110,7 @@ def _format_input_structure_mismatch(input_dir: Path, entries: list[str]) -> lis
     return formatted_entries
 
 
-def _validate_input_structure(input_dir: Path, expected_structure: list[str]) -> None:
+def validate_input_structure(input_dir: Path, expected_structure: list[str]) -> None:
     actual = record_input_dir_structure(input_dir)
     if actual == expected_structure:
         return
