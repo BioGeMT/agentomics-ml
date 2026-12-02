@@ -1,44 +1,46 @@
-import json
-import tempfile
-import unittest
-from pathlib import Path
+import pytest
 
 from agentomics.datasets.generation_manifest import read_manifest, validate_output_counts
+from tests.helpers import write_jsonl
+
+REQUESTS = [{"id": "a", "value": None, "output_count": 2}, {"id": "b", "value": None}]
+PREDICTIONS = [
+    {"id": "a1", "request_id": "a", "value": {"x": 1}},
+    {"id": "a2", "request_id": "a", "value": False},
+    {"id": "b1", "request_id": "b", "value": "text"},
+]
 
 
-class GenerationManifestTest(unittest.TestCase):
-    def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+@pytest.mark.parametrize(
+    ("predictions", "error"),
+    [
+        (PREDICTIONS, None),
+        (PREDICTIONS[:1] + PREDICTIONS[2:], "requires 2 outputs, found 1"),
+        ([PREDICTIONS[0], {**PREDICTIONS[1], "request_id": "missing"}, PREDICTIONS[2]], "unknown request 'missing'"),
+    ],
+)
+def test_predictions_need_the_requested_output_count_for_known_requests(tmp_path, predictions, error):
+    write_jsonl(tmp_path / "requests.jsonl", REQUESTS)
+    write_jsonl(tmp_path / "predictions.jsonl", predictions)
+    requests = read_manifest(tmp_path / "requests.jsonl", requests=True)
+    records = read_manifest(tmp_path / "predictions.jsonl")
 
-    def read(self, name, records, *, requests=False):
-        path = self.root / name
-        path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
-        return read_manifest(path, requests=requests)
+    if error is None:
+        validate_output_counts(requests, records, 1)
+    else:
+        with pytest.raises(ValueError, match=error):
+            validate_output_counts(requests, records, 1)
 
-    def test_output_counts_and_request_links(self):
-        requests = self.read("requests.jsonl", [
-            {"id": "a", "value": None, "output_count": 2},
-            {"id": "b", "value": None},
-        ], requests=True)
-        rows = [
-            {"id": "a1", "request_id": "a", "value": {"x": 1}},
-            {"id": "a2", "request_id": "a", "value": False},
-            {"id": "b1", "request_id": "b", "value": "text"},
-        ]
-        predictions = self.read("predictions.jsonl", rows)
-        validate_output_counts(requests, predictions, 1)
-        predictions.pop("a2")
-        with self.assertRaisesRegex(ValueError, "requires 2 outputs, found 1"):
-            validate_output_counts(requests, predictions, 1)
-        rows[1]["request_id"] = "missing"
-        with self.assertRaisesRegex(ValueError, "unknown request 'missing'"):
-            validate_output_counts(requests, self.read("predictions.jsonl", rows), 1)
 
-    def test_duplicate_ids_and_file_payloads_are_rejected(self):
-        row = {"id": "a", "value": "hello"}
-        with self.assertRaisesRegex(ValueError, r"requests\.jsonl:2: duplicate id"):
-            self.read("requests.jsonl", [row, row], requests=True)
-        with self.assertRaisesRegex(ValueError, "unexpected fields: path"):
-            self.read("requests.jsonl", [{"id": "a", "path": "sample.json"}], requests=True)
+@pytest.mark.parametrize(
+    ("rows", "error"),
+    [
+        ([{"id": "a", "value": "hello"}, {"id": "a", "value": "hello"}], r"requests\.jsonl:2: duplicate id"),
+        ([{"id": "a", "path": "sample.json"}], "unexpected fields: path"),
+    ],
+)
+def test_requests_with_duplicate_ids_or_file_payloads_are_rejected(tmp_path, rows, error):
+    write_jsonl(tmp_path / "requests.jsonl", rows)
+
+    with pytest.raises(ValueError, match=error):
+        read_manifest(tmp_path / "requests.jsonl", requests=True)
