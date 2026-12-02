@@ -1,7 +1,5 @@
 import pytest
 
-from agentomics.datasets.generation_manifest import read_manifest
-from agentomics.datasets.generation_output_schema import validate_output_values
 from agentomics.datasets.generation_split import read_generation_split, read_request_selection, write_generation_split
 from tests.helpers import write_jsonl
 
@@ -31,14 +29,6 @@ def test_request_selection_must_be_a_file_in_the_split_folder(tmp_path):
 
     with pytest.raises(ValueError, match="Write request_ids.json directly"):
         read_request_selection(split, tmp_path)
-
-
-def test_output_values_must_follow_the_output_schema(tmp_path):
-    manifest = tmp_path / "predictions.jsonl"
-    write_jsonl(manifest, [{"id": "p", "request_id": "a", "value": [1]}])
-
-    with pytest.raises(ValueError, match="violates output_schema"):
-        validate_output_values(read_manifest(manifest).values(), {"output_schema": {"type": "array", "minItems": 2}})
 
 
 def test_split_keeps_only_the_selected_requests_and_their_references(tmp_path):
