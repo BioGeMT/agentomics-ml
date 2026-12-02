@@ -42,7 +42,7 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
             {"id": "third", "request_id": "b", "value": "yes"},
         ])
 
-        self.assertEqual(resolve_val_metric(self.task.name, task_metadata=self.metadata), "EXACT_MATCH")
+        self.assertEqual(resolve_val_metric(self.task.name, None, self.metadata), "EXACT_MATCH")
         self.assertEqual(get_metrics(predictions, split, self.task.name, task_metadata=self.metadata), {
             "EXACT_MATCH": 0.75,
         })
@@ -108,5 +108,5 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, validate)
         metadata = {"scorer": "example"}
         with patch.dict(GENERATION_SCORERS, {"example": scorer}):
-            self.assertEqual(resolve_val_metric(self.task.name, task_metadata=metadata), "SCORE")
+            self.assertEqual(resolve_val_metric(self.task.name, None, metadata), "SCORE")
             self.assertEqual(self.task.score_predictions(split, predictions, metadata), {"SCORE": 0.5})

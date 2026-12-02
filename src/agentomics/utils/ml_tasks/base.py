@@ -9,6 +9,7 @@ from agentomics.datasets.data_contract import (
     ID_COLUMN_NAME,
     INPUT_DIR_NAME,
     LABEL_COLUMN_NAME,
+    LABELS_FILE_NAME,
     METADATA_FILE_NAME,
     MINI_TRAIN_SPLIT,
     NUMERIC_LABEL_COLUMN_NAME,
@@ -30,8 +31,8 @@ class MLTask(ABC):
     """Define artifact names, metrics, and workflow hooks for an ML task."""
 
     name: str
-    reference_filename = "labels.csv"
-    prediction_filename = "predictions.csv"
+    reference_filename: str
+    prediction_filename: str
 
     def evaluation_filename(self, split: str) -> str:
         return f"eval_predictions_{split}{Path(self.prediction_filename).suffix}"
@@ -81,12 +82,13 @@ class MLTask(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def default_validation_metric(self) -> str:
-        """Task-specific default metric used to select the best model."""
-        raise NotImplementedError
+    def validation_metrics(self, task_metadata: dict) -> tuple[str, dict[str, Metric]]:
+        """Return the default validation metric and the metrics a run on this dataset may select.
 
-    def validation_metrics(self, metadata: dict) -> tuple[str, dict[str, Metric]]:
-        return self.default_validation_metric(), self.metrics()
+        The validation metric selects the best iteration. `task_metadata` is the
+        prepared dataset's `task_metadata`, so the choice can depend on the dataset.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     def inference_output_description(self, metadata: dict) -> str:
@@ -215,6 +217,17 @@ class TabularMLTask(MLTask):
     tables use `label`, and prepared label tables use `numeric_label`.
     Prediction tables also use `id`, with prediction columns defined by the task.
     """
+
+    reference_filename = LABELS_FILE_NAME
+    prediction_filename = "predictions.csv"
+
+    @abstractmethod
+    def default_validation_metric(self) -> str:
+        """Task-specific default metric used to select the best model."""
+        raise NotImplementedError
+
+    def validation_metrics(self, task_metadata: dict) -> tuple[str, dict[str, Metric]]:
+        return self.default_validation_metric(), self.metrics()
 
     def prepare_splits(
         self, source_splits: dict[str, Path], destination_dir: Path, task_metadata: dict,

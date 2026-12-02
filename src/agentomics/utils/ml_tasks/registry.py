@@ -25,12 +25,8 @@ def get_task(task_type: str) -> MLTask:
 def get_task_to_metrics_names():
     return {task.name: list(task.metrics()) for task in get_tasks()}
 
-def resolve_val_metric(task_type: str, val_metric: str | None = None, task_metadata: dict | None = None) -> str:
-    task = get_task(task_type)
-    default, metrics = (
-        task.validation_metrics(task_metadata) if task_metadata is not None
-        else (task.default_validation_metric(), task.metrics())
-    )
+def resolve_val_metric(task_type: str, val_metric: str | None, task_metadata: dict) -> str:
+    default, metrics = get_task(task_type).validation_metrics(task_metadata)
     if not val_metric:
         return default
 
