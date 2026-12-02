@@ -16,18 +16,34 @@ from agentomics.datasets.data_contract import (
     PREDICTION_COLUMN_NAME,
     TRAIN_SPLIT,
     validate_and_read_labels,
+    validate_generated_split,
     validate_split_entries,
     validate_splits,
 )
 from agentomics.datasets.csv_converter import convert_inference_csv
 from agentomics.datasets.label_processing import load_split_label_dfs
-from agentomics.datasets.label_splits import validate_generated_split
 from agentomics.runtime.filesystem import create_absolute_symlink
 from agentomics.utils.metrics import Metric
 
 
 class MLTask(ABC):
-    """Define artifact names, metrics, and workflow hooks for an ML task."""
+    """Define the files, metrics and workflow hooks of an ML task.
+
+    A task describes how a dataset split holds its samples and references, how
+    the inference script writes its predictions, and how predictions are scored.
+    Every split folder contains `input/`, which the inference script reads, and
+    the task's reference file next to it, which the model never reads. Generic
+    code reads and writes these files only through the methods below. Methods
+    without `@abstractmethod` are optional and have a default.
+
+    Class attributes:
+    - `name`: the task type that datasets name in `metadata.json`, unique in the registry.
+    - `reference_filename`: the file at the top of a split folder that holds the
+      references (labels) of its samples. Generic code uses it to tell whether a
+      split can be scored and to keep it out of the model's reach.
+    - `prediction_filename`: the default name of the file the inference script
+      writes; its suffix also names the evaluation outputs (`evaluation_filename`).
+    """
 
     name: str
     reference_filename: str
@@ -116,7 +132,7 @@ class MLTask(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def read_split_ids(
+    def validate_and_read_split_ids(
         self, split_dirs: dict[str, Path], agent_written: set[Path],
         *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> dict[str, set[str]]:
@@ -133,7 +149,7 @@ class MLTask(ABC):
         raise NotImplementedError
 
     def write_agent_splits(
-        self, agent_written: list[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
+        self, agent_written: set[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> None:
         """Optional: write the final contents of the split folders the agent wrote.
 
@@ -189,7 +205,8 @@ class MLTask(ABC):
         """Optional: save the references that the final report plots for a test split.
 
         The final report reads only the run folder, so it plots a test split from
-        the copy saved at `saved_reference_path(predictions_path)`.
+        the copy saved at `saved_reference_path(predictions_path)`. A task that
+        overrides this method also overrides `saved_reference_path`.
         """
 
     def saved_reference_path(self, predictions_path: Path) -> Path | None:
@@ -201,8 +218,9 @@ class MLTask(ABC):
     ) -> dict[str, tuple[pd.Series, pd.Series]]:
         """Prepare plot data for one split in the final report.
 
-        `reference_path` is the split's `reference_filename`, or the copy from
-        `save_references` for a test split; it is `None` when none exists.
+        `reference_path` is the split's `reference_filename`, or for a test split
+        the path from `saved_reference_path`; it is `None` or a missing file when
+        the split has no references.
         Return a dictionary keyed by registered plot name, such as `roc` or
         `pred_vs_actual`. Each value is a pair of pandas Series containing
         reference labels first and predictions or scores second.
@@ -387,7 +405,7 @@ class TabularMLTask(MLTask):
         converted, _ = self.validate_and_numericalize_labels({"eval": labels}, task_metadata)
         return converted["eval"]
 
-    def read_split_ids(
+    def validate_and_read_split_ids(
         self, split_dirs: dict[str, Path], agent_written: set[Path],
         *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> dict[str, set[str]]:

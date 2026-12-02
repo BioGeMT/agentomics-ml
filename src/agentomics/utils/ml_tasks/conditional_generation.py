@@ -2,7 +2,6 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-import tempfile
 
 from agentomics.datasets.data_contract import INPUT_DIR_NAME, TRAIN_SPLIT, VALIDATION_SPLIT, validate_input_structure
 from agentomics.datasets.generation_manifest import (
@@ -20,10 +19,9 @@ from agentomics.datasets.generation_split import (
     read_generation_requests,
     read_generation_split,
     read_request_selection,
+    replace_with_generation_splits,
     request_selection_instructions,
-    write_generation_split,
 )
-from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
@@ -32,7 +30,7 @@ from agentomics.utils.ml_tasks.base import MLTask
 class GenerationScorer:
     default_metric: str
     metrics: dict[str, Metric]
-    score: Callable[[GenerationSplit, Path, dict[str, ManifestRecord], dict], dict[str, float]]
+    score: Callable[[GenerationSplit, dict[str, ManifestRecord]], dict[str, float]]
     validate_split: Callable[[GenerationSplit], None]
 
 
@@ -65,9 +63,7 @@ def _exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord])
     return sum(sum(group) / len(group) for group in matches.values()) / len(split.requests)
 
 
-def _score_exact_match(
-    split: GenerationSplit, predictions_path: Path, predictions: dict[str, ManifestRecord], metadata: dict,
-) -> dict[str, float]:
+def _score_exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord]) -> dict[str, float]:
     return {"EXACT_MATCH": _exact_match(split, predictions)}
 
 
@@ -82,6 +78,8 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
 
 
 class ConditionalGenerationTask(MLTask):
+    """Generate outputs for each request, scored by the scorer that `task_metadata["scorer"]` names."""
+
     name = "conditional_generation"
     reference_filename = REFERENCES_FILE_NAME
     prediction_filename = PREDICTIONS_FILE_NAME
@@ -90,30 +88,43 @@ class ConditionalGenerationTask(MLTask):
         return {name: metric for scorer in GENERATION_SCORERS.values() for name, metric in scorer.metrics.items()}
 
     def validation_metrics(self, task_metadata: dict) -> tuple[str, dict[str, Metric]]:
-        scorer = self.get_scorer(task_metadata)
+        scorer = self._get_scorer(task_metadata)
         return scorer.default_metric, scorer.metrics
 
     @staticmethod
-    def get_scorer(metadata: dict) -> GenerationScorer:
-        name = metadata.get("scorer")
+    def _get_scorer(task_metadata: dict) -> GenerationScorer:
+        name = task_metadata.get("scorer")
         if not isinstance(name, str) or name not in GENERATION_SCORERS:
             choices = ", ".join(GENERATION_SCORERS)
             raise ValueError(f"task_metadata.scorer must name a registered generation scorer ({choices})")
         return GENERATION_SCORERS[name]
 
-    def prepare_metadata(self, metadata: dict) -> dict:
-        if not isinstance(metadata, dict):
+    def _prepare_metadata(self, task_metadata: dict) -> dict:
+        if not isinstance(task_metadata, dict):
             raise ValueError("task_metadata must be a JSON object")
-        self.get_scorer(metadata)
-        validate_output_requirements(metadata)
-        return {**metadata, "output_count": output_count(metadata.get("output_count", 1))}
+        self._get_scorer(task_metadata)
+        validate_output_requirements(task_metadata)
+        return {**task_metadata, "output_count": output_count(task_metadata.get("output_count", 1))}
+
+    def _validate_split(self, split_dir: Path, task_metadata: dict) -> GenerationSplit:
+        split = read_generation_split(split_dir)
+        self._get_scorer(task_metadata).validate_split(split)
+        return split
+
+    def _read_predictions(
+        self, requests: dict[str, ManifestRecord], predictions_path: Path, task_metadata: dict,
+    ) -> dict[str, ManifestRecord]:
+        predictions = read_manifest(predictions_path)
+        validate_output_counts(requests, predictions, task_metadata["output_count"])
+        validate_output_values(predictions.values(), task_metadata)
+        return predictions
 
     def prepare_splits(
         self, source_splits: dict[str, Path], destination_dir: Path, task_metadata: dict,
         *, input_structure: list[str], fit: bool, options: dict, copy_input: bool = False,
     ) -> tuple[dict[str, int], dict]:
-        task_metadata = self.prepare_metadata(task_metadata)
-        splits = {name: self.validate_split(path, task_metadata) for name, path in source_splits.items()}
+        task_metadata = self._prepare_metadata(task_metadata)
+        splits = {name: self._validate_split(path, task_metadata) for name, path in source_splits.items()}
         for split in splits.values():
             validate_input_structure(split.directory / INPUT_DIR_NAME, input_structure)
         if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
@@ -121,31 +132,10 @@ class ConditionalGenerationTask(MLTask):
             if overlaps:
                 raise ValueError(f"Train and validation requests have overlapping IDs: {sorted(overlaps)[:10]}")
         destination_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=destination_dir) as temporary_dir:
-            staged = Path(temporary_dir)
-            for name, split in splits.items():
-                write_generation_split(split, set(split.requests), staged / name)
-            for name in splits:
-                destination = destination_dir / name
-                remove_path(destination)
-                (staged / name).rename(destination)
+        replace_with_generation_splits(
+            {destination_dir / name: (split, set(split.requests)) for name, split in splits.items()}, destination_dir,
+        )
         return {f"{name}_rows": len(split.requests) for name, split in splits.items()}, task_metadata
-
-    def validate_split(self, directory: Path, metadata: dict) -> GenerationSplit:
-        split = read_generation_split(directory)
-        self.get_scorer(metadata).validate_split(split)
-        return split
-
-    def read_predictions(
-        self, input_dir: Path, predictions_path: Path, metadata: dict,
-        *, requests: dict[str, ManifestRecord] | None = None,
-    ) -> dict[str, ManifestRecord]:
-        if requests is None:
-            requests = read_generation_requests(input_dir)
-        predictions = read_manifest(predictions_path)
-        validate_output_counts(requests, predictions, metadata.get("output_count", 1))
-        validate_output_values(predictions.values(), metadata)
-        return predictions
 
     def prepare_inference_split(
         self, input_path: Path, staging_dir: Path, task_metadata: dict, *, label_column: str | None,
@@ -153,51 +143,45 @@ class ConditionalGenerationTask(MLTask):
         split_dir = super().prepare_inference_split(input_path, staging_dir, task_metadata, label_column=label_column)
         # Fail before the model runs: the requests, and the references when present, must be valid.
         if (split_dir / self.reference_filename).exists():
-            self.validate_split(split_dir, task_metadata)
+            self._validate_split(split_dir, task_metadata)
         else:
             read_generation_requests(split_dir / INPUT_DIR_NAME)
         return split_dir
 
     def validate_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> None:
-        self.read_predictions(split_dir / INPUT_DIR_NAME, predictions_path, task_metadata)
+        self._read_predictions(read_generation_requests(split_dir / INPUT_DIR_NAME), predictions_path, task_metadata)
 
     def score_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> dict[str, float]:
-        split = self.validate_split(split_dir, task_metadata)
-        predictions = self.read_predictions(
-            split_dir / INPUT_DIR_NAME, predictions_path, task_metadata, requests=split.requests,
-        )
-        return self.get_scorer(task_metadata).score(split, predictions_path, predictions, task_metadata)
+        split = self._validate_split(split_dir, task_metadata)
+        predictions = self._read_predictions(split.requests, predictions_path, task_metadata)
+        return self._get_scorer(task_metadata).score(split, predictions)
 
     def count_split_samples(self, split_dir: Path) -> int | None:
         input_dir = split_dir / INPUT_DIR_NAME
         return len(read_generation_requests(input_dir)) if (input_dir / REQUESTS_FILE_NAME).is_file() else None
 
-    def read_split_ids(
+    def validate_and_read_split_ids(
         self, split_dirs: dict[str, Path], agent_written: set[Path],
         *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> dict[str, set[str]]:
         split_ids = {
             name: read_request_selection(path, step_dir) if path in agent_written
-            else set(self.validate_split(path, task_metadata).requests)
+            else set(self._validate_split(path, task_metadata).requests)
             for name, path in split_dirs.items()
         }
         if split_dirs[TRAIN_SPLIT] in agent_written:
-            all_ids = set(self.validate_split(dataset_dir / TRAIN_SPLIT, task_metadata).requests)
+            all_ids = set(self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata).requests)
             if split_ids[TRAIN_SPLIT] | split_ids[VALIDATION_SPLIT] != all_ids:
                 raise ValueError("Train and validation selections must partition the original requests")
         return split_ids
 
     def write_agent_splits(
-        self, agent_written: list[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
+        self, agent_written: set[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> None:
-        source = self.validate_split(dataset_dir / TRAIN_SPLIT, task_metadata)
-        with tempfile.TemporaryDirectory(dir=step_dir) as temporary_dir:
-            staging = Path(temporary_dir)
-            for path in agent_written:
-                write_generation_split(source, read_request_selection(path, step_dir), staging / path.name)
-            for path in agent_written:
-                remove_path(path)
-                (staging / path.name).rename(path)
+        source = self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata)
+        replace_with_generation_splits(
+            {path: (source, read_request_selection(path, step_dir)) for path in agent_written}, step_dir,
+        )
 
     def split_layout_description(self) -> str:
         return (
@@ -221,7 +205,7 @@ class ConditionalGenerationTask(MLTask):
         return (
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
             f"Read request IDs from {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and honor each request's output_count, "
-            f"using {metadata.get('output_count', 1)} as the default. Store each generated sample "
+            f"using {metadata['output_count']} as the default. Store each generated sample "
             "inline as a JSON value."
             + (f" Follow these output constraints: {constraints}." if constraints else "")
         )

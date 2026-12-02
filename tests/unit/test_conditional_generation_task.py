@@ -11,7 +11,16 @@ from tests.helpers import write_jsonl
 
 TASK = get_task("conditional_generation")
 METADATA = {"scorer": "exact_match"}
+PREPARED_METADATA = {**METADATA, "output_count": 1}
 ROOT_SCHEMA_ID = "https://example.org/root.json"
+
+
+def _write_generation_dataset(dataset_dir, task_metadata):
+    write_jsonl(dataset_dir / "train/input/requests.jsonl", [{"id": "a", "value": "input"}])
+    write_jsonl(dataset_dir / "train/references.jsonl", [{"id": "ref", "request_id": "a", "value": "answer"}])
+    (dataset_dir / "metadata.json").write_text(
+        json.dumps({"task_type": TASK.name, "task_metadata": task_metadata}), encoding="utf-8",
+    )
 
 
 def test_exact_match_weights_requests_equally_and_accepts_any_reference(tmp_path):
@@ -33,7 +42,7 @@ def test_exact_match_weights_requests_equally_and_accepts_any_reference(tmp_path
     ])
 
     assert resolve_val_metric(TASK.name, None, METADATA) == "EXACT_MATCH"
-    assert get_metrics(predictions, split, TASK.name, task_metadata=METADATA) == {"EXACT_MATCH": 0.75}
+    assert get_metrics(predictions, split, TASK.name, task_metadata=PREPARED_METADATA) == {"EXACT_MATCH": 0.75}
 
 
 @pytest.mark.parametrize(
@@ -73,9 +82,11 @@ def test_dataset_check_requires_a_reference_for_each_scored_request(tmp_path, re
         },
     ],
 )
-def test_output_schema_references_that_leave_the_schema_are_rejected(schema):
+def test_output_schema_references_that_leave_the_schema_are_rejected(tmp_path, schema):
+    _write_generation_dataset(tmp_path, {**METADATA, "output_schema": schema})
+
     with pytest.raises(ValueError, match="does not resolve within the schema"):
-        TASK.prepare_metadata({**METADATA, "output_schema": schema})
+        check_dataset(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -93,8 +104,20 @@ def test_output_schema_references_that_leave_the_schema_are_rejected(schema):
         },
     ],
 )
-def test_output_schema_references_within_the_schema_are_accepted(schema):
-    assert TASK.prepare_metadata({**METADATA, "output_schema": schema})["output_schema"] == schema
+def test_output_schema_references_within_the_schema_are_accepted(tmp_path, schema):
+    _write_generation_dataset(tmp_path, {**METADATA, "output_schema": schema})
+
+    assert check_dataset(tmp_path)["task_metadata"]["output_schema"] == schema
+
+
+def test_predictions_must_follow_the_output_schema(tmp_path):
+    split = tmp_path / "test"
+    write_jsonl(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
+    write_jsonl(tmp_path / "predictions.jsonl", [{"id": "p", "request_id": "a", "value": [1]}])
+    task_metadata = {**PREPARED_METADATA, "output_schema": {"type": "array", "minItems": 2}}
+
+    with pytest.raises(ValueError, match="violates output_schema"):
+        TASK.validate_predictions(split, tmp_path / "predictions.jsonl", task_metadata)
 
 
 def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
@@ -105,13 +128,13 @@ def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
     write_jsonl(predictions, [{"id": "p", "request_id": "a", "value": "answer"}])
     scored = []
 
-    def score(batch, path, samples, metadata):
-        scored.append((set(batch.references), path, set(samples)))
+    def score(batch, samples):
+        scored.append((set(batch.references), set(samples)))
         return {"SCORE": 0.5}
 
     scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, lambda batch: None)
-    metadata = {"scorer": "example"}
+    metadata = {"scorer": "example", "output_count": 1}
     with patch.dict(GENERATION_SCORERS, {"example": scorer}):
         assert resolve_val_metric(TASK.name, None, metadata) == "SCORE"
         assert TASK.score_predictions(split, predictions, metadata) == {"SCORE": 0.5}
-    assert scored == [({"r"}, predictions, {"p"})]
+    assert scored == [({"r"}, {"p"})]

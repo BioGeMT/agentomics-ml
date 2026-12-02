@@ -1,6 +1,7 @@
 """Read and materialize request-based dataset splits."""
 
 import json
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from agentomics.datasets.generation_manifest import (
     validate_request_links,
     write_manifest,
 )
+from agentomics.runtime.filesystem import remove_path
 
 _REQUEST_SELECTION = "request_ids.json"
 
@@ -80,3 +82,14 @@ def write_generation_split(source: GenerationSplit, request_ids: set[str], desti
     write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
     references = [record for record in source.references.values() if record.request_id in request_ids]
     write_manifest(destination / REFERENCES_FILE_NAME, references)
+
+
+def replace_with_generation_splits(selections: dict[Path, tuple[GenerationSplit, set[str]]], staging_parent: Path) -> None:
+    """Write each destination split from its source and request IDs, then move all of them into place."""
+    with tempfile.TemporaryDirectory(dir=staging_parent) as temporary_dir:
+        staging = Path(temporary_dir)
+        for destination, (source, request_ids) in selections.items():
+            write_generation_split(source, request_ids, staging / destination.name)
+        for destination in selections:
+            remove_path(destination)
+            (staging / destination.name).rename(destination)

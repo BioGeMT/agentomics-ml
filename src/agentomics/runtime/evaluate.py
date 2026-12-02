@@ -25,6 +25,9 @@ def evaluate_predictions(
     task.save_references(split_dir, predictions_path, config.task_metadata)
 
     output_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+    for path in (output_path, task.saved_reference_path(predictions_path)):
+        if path is not None:
+            restore_host_ownership(path)
     if wandb_prefix:
         wandb_run = resume_wandb_run(config)
         if wandb_run is not None:
@@ -49,10 +52,6 @@ def main() -> None:
 
     output_path = args.output or (args.predictions.parent / "metrics.json")
     evaluate_predictions(args.agent_dir, args.predictions, args.split, output_path, args.wandb_prefix)
-    task = get_task(load_config_from_run_dir_and_reroot(args.agent_dir / Config.RUN_DIRNAME).task_type)
-    for path in (output_path, task.saved_reference_path(args.predictions)):
-        if path is not None:
-            restore_host_ownership(path)
 
 
 if __name__ == "__main__":
