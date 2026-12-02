@@ -1,10 +1,9 @@
-import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from agentomics.datasets.generation_manifest import read_manifest
-from agentomics.datasets.generation_payloads import validate_payloads
+from agentomics.datasets.generation_output_schema import validate_output_values
 from agentomics.datasets.generation_split import read_generation_split, read_request_selection, write_generation_split
 from tests.unit.test_conditional_generation_task import write_manifest
 
@@ -37,34 +36,21 @@ class GenerationPayloadTest(unittest.TestCase):
         manifest = self.root / "predictions.jsonl"
         write_manifest(manifest, [{"id": "p", "request_id": "a", "value": [1]}])
         with self.assertRaisesRegex(ValueError, "violates output_schema"):
-            validate_payloads(read_manifest(manifest).values(), self.root, {
+            validate_output_values(read_manifest(manifest).values(), {
                 "output_schema": {"type": "array", "minItems": 2},
             })
 
-    def test_split_subsets_shared_reference_payload(self):
+    def test_split_keeps_only_the_selected_requests_and_their_references(self):
         source = self.root / "train"
         write_manifest(source / "input/requests.jsonl", [
             {"id": "a", "value": "a"}, {"id": "b", "value": "b"},
         ])
-        (source / "answers.json").write_text('{"first": [1], "second": [2]}', encoding="utf-8")
         write_manifest(source / "references.jsonl", [
-            {"id": "1", "request_id": "a", "path": "answers.json", "record_key": "first"},
-            {"id": "2", "request_id": "b", "path": "answers.json", "record_key": "second"},
+            {"id": "1", "request_id": "a", "value": [1]},
+            {"id": "2", "request_id": "b", "value": [2]},
         ])
         destination = self.root / "validation"
         write_generation_split(read_generation_split(source), {"b"}, destination)
         subset = read_generation_split(destination)
         self.assertEqual(set(subset.requests), {"b"})
         self.assertEqual(set(subset.references), {"2"})
-        self.assertEqual(json.loads((destination / "answers.json").read_text()), {"second": [2]})
-        self.assertIn("first", (source / "answers.json").read_text())
-        self.assertFalse((destination / "input/answers.json").exists())
-
-    def test_unknown_key_is_rejected(self):
-        (self.root / "answers.json").write_text('{"first": 1}', encoding="utf-8")
-        manifest = self.root / "predictions.jsonl"
-        write_manifest(manifest, [
-            {"id": "p", "request_id": "a", "path": "answers.json", "record_key": "missing"},
-        ])
-        with self.assertRaisesRegex(ValueError, "missing record keys"):
-            validate_payloads(read_manifest(manifest).values(), self.root)

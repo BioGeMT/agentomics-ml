@@ -162,10 +162,9 @@ def _validate_and_resolve_generation_input(
             exposed_roots = [arguments.agent_dir, arguments.output.parent]
             if arguments.artifacts_dir is not None:
                 exposed_roots.append(arguments.artifacts_dir)
-            private_files = [source / task.reference_filename]
-            private_files.extend(source / sample.path for sample in split.references.values() if sample.path is not None)
-            if any(file.resolve().is_relative_to(root) for file in private_files for root in exposed_roots):
-                raise ValueError("Inference mounts must keep the reference manifest and payloads outside model access")
+            references = (source / task.reference_filename).resolve()
+            if any(references.is_relative_to(root) for root in exposed_roots):
+                raise ValueError("Inference mounts must keep the reference manifest outside model access")
     else:
         if require_evaluation:
             raise ValueError(f"Evaluation requires a split directory containing {INPUT_DIR_NAME}/: {source}")
