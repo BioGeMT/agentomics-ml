@@ -30,8 +30,13 @@ def _run_single_inference(arguments: Namespace) -> None:
     if arguments.output.is_dir():
         raise IsADirectoryError(arguments.output)
     # A stale output would pass the checks below when the script writes nothing.
-    arguments.output.unlink(missing_ok=True)
-    arguments.output.with_suffix(".metrics.json").unlink(missing_ok=True)
+    for stale_path in (
+        arguments.output,
+        arguments.output.with_suffix(".metrics.json"),
+        task.saved_reference_path(arguments.output),
+    ):
+        if stale_path is not None:
+            stale_path.unlink(missing_ok=True)
     iteration_root = resolve_iteration_root(arguments.agent_dir, arguments.iteration_dir)
     inference_script = iteration_root / "model_inference" / "inference.py"
     if not inference_script.is_file():
