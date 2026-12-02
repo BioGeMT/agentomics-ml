@@ -96,17 +96,11 @@ def get_archived_iterations(
     config: Config,
     only_successful: bool = False,
 ) -> list[int]:
-    archived_iterations: list[int] = []
-    for child in config.run_dir.iterdir():
-        if not child.is_dir() or not child.name.startswith(Config.ITERATION_DIR_PREFIX):
-            continue
-        suffix = child.name.removeprefix(Config.ITERATION_DIR_PREFIX)
-        if not suffix.isdigit():
-            continue
-        if only_successful and load_iteration_state(child).get("status") != "success":
-            continue
-        archived_iterations.append(int(suffix))
-    return sorted(archived_iterations)
+    return [
+        int(directory.name.removeprefix(Config.ITERATION_DIR_PREFIX))
+        for directory in list_iteration_directories(config.run_dir)
+        if not only_successful or load_iteration_state(directory).get("status") == "success"
+    ]
 
 def get_next_iteration_index(config: Config) -> int:
     archived_iterations = get_archived_iterations(config)
