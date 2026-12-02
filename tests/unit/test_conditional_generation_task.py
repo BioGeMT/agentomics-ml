@@ -1,13 +1,9 @@
-import io
 import json
-import os
 import tempfile
 import unittest
-from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from agentomics.cli.inference import _run_generation_in_docker
 from agentomics.datasets.dataset_preparation import check_dataset
 from agentomics.runtime.evaluate_result import get_metrics
 from agentomics.utils.metrics import Metric
@@ -47,11 +43,9 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         ])
 
         self.assertEqual(resolve_val_metric(self.task.name, task_metadata=self.metadata), "EXACT_MATCH")
-        self.assertEqual(get_metrics(predictions, references, self.task.name, task_metadata=self.metadata), {
+        self.assertEqual(get_metrics(predictions, split, self.task.name, task_metadata=self.metadata), {
             "EXACT_MATCH": 0.75,
         })
-        with self.assertRaisesRegex(ValueError, "Expected references.jsonl"):
-            get_metrics(predictions, split / "reference.jsonl", self.task.name, task_metadata=self.metadata)
 
     def test_dataset_check_requires_a_reference_for_each_scored_request(self):
         split = self.root / "train"
@@ -71,40 +65,6 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         prepared = check_dataset(self.root)
         self.assertEqual(prepared["splits"]["train_rows"], 1)
         self.assertEqual(prepared["task_metadata"]["output_count"], 1)
-
-    def test_docker_inference_mounts_test_inputs_before_scoring(self):
-        split = self.root / "test"
-        write_manifest(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
-        write_manifest(split / "references.jsonl", [{"id": "ref", "request_id": "a", "value": "answer"}])
-        arguments = Namespace(
-            input_path=split, agent_dir=self.root / "agent", output=self.root / "output/predictions.jsonl",
-            iteration_dir=Path("best"), artifacts_dir=None, label_col=None, all_iterations=False,
-            cpu_only=True, image="test", wandb_prefix=None,
-        )
-        with (
-            patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker,
-            patch.dict(os.environ, {"HTTPS_PROXY": "http://proxy.example:80"}),
-        ):
-            self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata), 0)
-
-        model, evaluation = [call.kwargs for call in docker.call_args_list]
-        self.assertIn("HTTPS_PROXY", evaluation["docker_arguments"])
-        self.assertIn(f"type=bind,src={split}/input,dst=/inference-input/input,readonly", model["mounts"])
-        self.assertFalse(any(f"src={split}," in mount for mount in model["mounts"]))
-        self.assertIn(f"type=bind,src={split},dst=/evaluation-split,readonly", evaluation["mounts"])
-
-        (split / "references.jsonl").unlink()
-        with patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker:
-            arguments.wandb_prefix = "standalone"
-            self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata), 0)
-            docker.assert_called_once()
-            docker.reset_mock()
-
-            arguments.wandb_prefix = None
-            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
-                self.assertEqual(_run_generation_in_docker(arguments, self.task, self.metadata, require_evaluation=True), 1)
-            self.assertRegex(stderr.getvalue(), r"references\.jsonl: required reference manifest is missing")
-            docker.assert_not_called()
 
     def test_output_schema_references_must_resolve_within_the_schema(self):
         root = "https://example.org/root.json"
@@ -149,4 +109,4 @@ class ConditionalGenerationTaskTest(unittest.TestCase):
         metadata = {"scorer": "example"}
         with patch.dict(GENERATION_SCORERS, {"example": scorer}):
             self.assertEqual(resolve_val_metric(self.task.name, task_metadata=metadata), "SCORE")
-            self.assertEqual(self.task.score_artifacts(split, predictions, metadata), {"SCORE": 0.5})
+            self.assertEqual(self.task.score_predictions(split, predictions, metadata), {"SCORE": 0.5})

@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from agentomics.runtime.evaluate_result import get_metrics
+from agentomics.utils.ml_tasks import get_task
 from agentomics.runtime.conda_utils import run_python_in_environment
 from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.exceptions import AgentScriptFailed
@@ -51,17 +52,15 @@ def run_inference_on_split(
     )
 
 def compute_metrics(
-    results_file: Path, labels_path: Path, numeric_label_col: str,
-    task_type: str, evaluation_stage: str, task_metadata: dict | None = None,
+    results_file: Path, split_dir: Path, task_type: str, evaluation_stage: str, task_metadata: dict,
 ) -> dict | None:
-    """Compute metrics from inference output. Returns None if labels_path does not exist."""
-    if not labels_path.exists() and task_metadata is None:
+    """Compute metrics from inference output. Returns None if the split has no reference file."""
+    if not (split_dir / get_task(task_type).reference_filename).exists():
         return None
     try:
         return get_metrics(
             results_file=results_file,
-            test_file=labels_path,
-            numeric_label_col=numeric_label_col,
+            split_dir=split_dir,
             task_type=task_type,
             task_metadata=task_metadata,
         )

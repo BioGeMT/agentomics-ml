@@ -9,8 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-import pandas as pd
-
 from agentomics.runtime.plots_helpers import render_plots
 from agentomics.runtime.all_iterations_summary import write_all_iterations_summary
 from agentomics.runtime.report_data import (
@@ -54,13 +52,6 @@ class Step:
 def ensure_dir(p: Path) -> None:
     p.mkdir(parents=True, exist_ok=True)
 
-def safe_read_csv(path: Optional[Path]) -> Optional[pd.DataFrame]:
-    if not path or not path.exists():
-        return None
-    try:
-        return pd.read_csv(path)
-    except Exception:
-        return None
 
 def build_plots_for_split(
     meta: DatasetMeta,
@@ -68,17 +59,9 @@ def build_plots_for_split(
     plots_dir: Path,
     iteration: int,
 ) -> Dict[str, Path]:
-    task = get_task(meta.task_type)
-    if task.uses_request_manifests:
-        return {}
-    labeled = safe_read_csv(split.labeled_csv)
-    preds = safe_read_csv(split.preds_csv)
-    if labeled is None or preds is None:
-        return {}
-
     try:
-        plot_data = task.get_plot_data(
-            labeled, preds, meta.task_metadata,
+        plot_data = get_task(meta.task_type).get_plot_data(
+            split.reference_path, split.predictions_path, meta.task_metadata,
         )
     except Exception as e:
         print(f"[PLOTS SKIP] iter={iteration} split={split.split_name} :: {e}")

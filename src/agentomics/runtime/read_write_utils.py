@@ -77,6 +77,21 @@ def archive_current_iteration(config: Config, iteration: int) -> None:
     current_iteration_dir.replace(archived_iteration_dir)
     chown_tree_to_root(archived_iteration_dir)
 
+def list_iteration_directories(run_directory: Path) -> list[Path]:
+    """Return the archived iteration folders of a run folder, in iteration order."""
+    return sorted(
+        (
+            path
+            for path in run_directory.glob(f"{Config.ITERATION_DIR_PREFIX}*")
+            if path.is_dir() and path.name.removeprefix(Config.ITERATION_DIR_PREFIX).isdigit()
+        ),
+        key=lambda path: int(path.name.removeprefix(Config.ITERATION_DIR_PREFIX)),
+    )
+
+def iteration_output_path(output: Path, iteration_directory: Path, prediction_filename: str) -> Path:
+    """Return where `--all-iterations` inference writes the predictions of one iteration."""
+    return output.parent / f"{iteration_directory.name}_{prediction_filename}"
+
 def get_archived_iterations(
     config: Config,
     only_successful: bool = False,

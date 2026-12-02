@@ -82,19 +82,19 @@ def _metric_value(metrics: Dict[str, float], metric_name: str | None) -> float |
 
 
 def _evaluation_sample_count(split) -> int | None:
-    if not split.labeled_csv or not split.preds_csv:
+    if split.reference_path is None or split.predictions_path.suffix != ".csv":
         return None
-    if not split.labeled_csv.exists() or not split.preds_csv.exists():
+    if not split.reference_path.exists() or not split.predictions_path.exists():
         return None
     try:
         labels = pd.read_csv(
-            split.labeled_csv,
+            split.reference_path,
             usecols=["id"],
             dtype={"id": str},
             keep_default_na=False,
         )
         predictions = pd.read_csv(
-            split.preds_csv,
+            split.predictions_path,
             usecols=["id"],
             dtype={"id": str},
             keep_default_na=False,

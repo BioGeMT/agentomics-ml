@@ -101,7 +101,6 @@ class ValidationEvaluationStep(AgentomicsStep):
         for evaluation_stage in ["validation", "train"]:
             print(f"  Running {evaluation_stage} inference...")
             split_path = Path(data_split.val_path if evaluation_stage == "validation" else data_split.train_path)
-            labels_path = split_path / task.reference_filename
             output_path = self.config.current_step_dir / task.evaluation_filename(evaluation_stage)
             try:
                 result = run_inference_on_split(
@@ -115,11 +114,10 @@ class ValidationEvaluationStep(AgentomicsStep):
                     raise AgentScriptFailed(f"Inference on {evaluation_stage} failed: {str(result)}")
                 evaluation_metrics = compute_metrics(
                     results_file=output_path,
-                    labels_path=labels_path,
-                    numeric_label_col=dataset_metadata.get("numeric_label_col"),
+                    split_dir=split_path,
                     task_type=dataset_metadata["task_type"],
                     evaluation_stage=evaluation_stage,
-                    task_metadata=self.config.task_metadata if task.uses_request_manifests else None,
+                    task_metadata=self.config.task_metadata,
                 )
                 metrics.update(
                     {

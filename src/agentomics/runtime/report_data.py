@@ -5,8 +5,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
-import pandas as pd
-
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
 from agentomics.datasets.data_contract import (
     TRAIN_SPLIT,
@@ -38,8 +36,8 @@ class RunMeta:
 @dataclass
 class SplitArtifacts:
     split_name: str
-    labeled_csv: Optional[Path]
-    preds_csv: Optional[Path]
+    reference_path: Optional[Path]
+    predictions_path: Path
     metrics: Dict[str, float]
 
 
@@ -144,13 +142,10 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
             predictions_stem = test_metrics_path.name.removesuffix(".metrics.json")
             split_name = predictions_stem.removeprefix("eval_predictions_")
             test_preds = config.best_iteration_snapshot_dir / task.evaluation_filename(split_name)
-            test_labeled = None
-            if not task.uses_request_manifests:
-                test_labeled = config.best_iteration_snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
             splits.append(
                 SplitArtifacts(
                     split_name,
-                    test_labeled,
+                    task.saved_reference_path(test_preds),
                     test_preds,
                     load_saved_metrics(test_metrics_path),
                 )
