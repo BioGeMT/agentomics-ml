@@ -7,12 +7,13 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-if (process.platform !== "darwin") process.exit(0);
-
 const electron = path.join(__dirname, "..", "node_modules", "electron");
 const source = path.join(electron, "dist", "Electron.app");
 const target = path.join(electron, "dist", "Agentomics.app");
 const plist = path.join(target, "Contents", "Info.plist");
+// Only for running from source on a Mac: CI builds and other systems skip it, as does an install without the
+// Electron binary.
+if (process.platform !== "darwin" || process.env.CI || !fs.existsSync(source)) process.exit(0);
 const set = (key, value) => execFileSync("plutil", ["-replace", key, "-string", value, plist]);
 
 fs.rmSync(target, { recursive: true, force: true });

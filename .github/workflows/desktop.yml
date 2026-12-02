@@ -1,9 +1,14 @@
 name: Desktop app
 
 # Builds the desktop app's installers on each OS (the bundled agentomics-run can only be built on the OS
-# it is for). Started by hand; the installers are attached to the run as artifacts.
+# it is for). Started by hand, the installers are attached to the run as artifacts. On a published release
+# they are also attached to the release under version-free names, so the website's
+# /releases/latest/download/<name> links always serve the newest installers.
 on:
   workflow_dispatch:
+  release:
+    types:
+      - published
 
 permissions:
   contents: read
@@ -16,12 +21,14 @@ jobs:
       matrix:
         include:
           - name: macOS arm64
-            os: macos-latest
+            os: macos-15
           - name: Linux x64
             os: ubuntu-latest
           - name: Windows x64
             os: windows-latest
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # to attach the installers to a published release
 
     steps:
       - name: Checkout
@@ -34,6 +41,16 @@ jobs:
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
+
+      # The app runs the biogemt/agentomics image of its own version, so it must match the release.
+      - name: Check the app version matches the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(node -p 'require("./ui/desktop/package.json").version')
+          [ "v$version" = "$TAG" ] || { echo "ui/desktop/package.json is $version, the release is $TAG" >&2; exit 1; }
 
       - name: Install the UI's npm packages
         run: |
@@ -48,11 +65,10 @@ jobs:
       - name: Build installers
         working-directory: ui/desktop
         env:
-          # Only the certificate given here is used; none is looked for on the runner.
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           # macOS: with these repository secrets the app is signed with a Developer ID certificate and
-          # notarized (docs/developer/desktop-app.md, "Signing"). A missing secret is empty, which
-          # electron-builder treats as not given, so the build stays unsigned. Linux and Windows are unsigned.
+          # notarized (docs/developer/desktop-app.md, "Signing"). electron-builder looks for the identity only
+          # in the keychain it makes from CSC_LINK. A missing secret is empty, which scripts/package.mjs treats
+          # as not given, so the build stays unsigned. Linux and Windows are unsigned.
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE_P12_BASE64 || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
@@ -60,13 +76,67 @@ jobs:
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: npm run dist
 
-      - name: Upload installers
+      # Run artifacts are for checking a hand-started build; a release keeps its own copies, so none are kept for it.
+      # One artifact per installer, so each downloads on its own.
+      - name: Upload installer (macOS)
+        if: github.event_name != 'release' && runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
-          name: agentomics-desktop-${{ runner.os }}
-          path: |
-            ui/desktop/release/*.dmg
-            ui/desktop/release/*.AppImage
-            ui/desktop/release/*.deb
-            ui/desktop/release/*.exe
+          name: agentomics-desktop-macOS-dmg
+          retention-days: 14
+          path: ui/desktop/release/*.dmg
           if-no-files-found: error
+
+      - name: Upload installer (Windows)
+        if: github.event_name != 'release' && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentomics-desktop-Windows-exe
+          retention-days: 14
+          path: ui/desktop/release/*.exe
+          if-no-files-found: error
+
+      - name: Upload installer (Linux AppImage)
+        if: github.event_name != 'release' && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentomics-desktop-Linux-AppImage
+          retention-days: 14
+          path: ui/desktop/release/*.AppImage
+          if-no-files-found: error
+
+      - name: Upload installer (Linux deb)
+        if: github.event_name != 'release' && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentomics-desktop-Linux-deb
+          retention-days: 14
+          path: ui/desktop/release/*.deb
+          if-no-files-found: error
+
+      - name: Attach installers to the release
+        if: github.event_name == 'release'
+        shell: bash
+        working-directory: ui/desktop/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        # The names the website links to (agentomics site, src/lib/site-content.ts DOWNLOADS).
+        run: |
+          set -euo pipefail
+          assets=()
+          # Copies the installer matching the pattern in $1 to the stable name $2; fails if there is none.
+          stable() {
+            local src
+            src=$(compgen -G "$1" | head -n 1) || true
+            [ -n "$src" ] || { echo "No installer matches $1" >&2; exit 1; }
+            cp "$src" "$2"
+            assets+=("$2")
+          }
+          case "$RUNNER_OS" in
+            macOS)   stable "Agentomics-*-arm64.dmg" Agentomics-mac-arm64.dmg ;;
+            Windows) stable "Agentomics-*-x64-setup.exe" Agentomics-windows-x64.exe ;;
+            Linux)   stable "Agentomics-*-x86_64.AppImage" Agentomics-linux-x86_64.AppImage
+                     stable "agentomics_*_amd64.deb" Agentomics-linux-amd64.deb ;;
+          esac
+          gh release upload "$TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
