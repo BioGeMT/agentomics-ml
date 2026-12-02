@@ -1,6 +1,7 @@
 """Read and materialize request-based dataset splits."""
 
 import json
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,12 +74,15 @@ def read_generation_split(directory: Path) -> GenerationSplit:
 
 
 def write_generation_split(source: GenerationSplit, request_ids: set[str], destination: Path) -> None:
-    """Write only the requested records and their references."""
+    """Write only the requested records, the files they point to, and their references."""
     if not request_ids or request_ids - source.requests.keys():
         raise ValueError(f"{destination}: select a nonempty subset of the original request IDs")
     input_dir = destination / INPUT_DIR_NAME
     input_dir.mkdir(parents=True)
     requests = [record for record in source.requests.values() if record.id in request_ids]
+    for path in {record.path for record in requests if record.path is not None}:
+        (input_dir / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source.directory / INPUT_DIR_NAME / path, input_dir / path)
     write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
     references = [record for record in source.references.values() if record.request_id in request_ids]
     write_manifest(destination / REFERENCES_FILE_NAME, references)

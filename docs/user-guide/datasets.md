@@ -223,8 +223,17 @@ of its request and a `value`:
 {"id": "q1-reference", "request_id": "q1", "value": "5"}
 ```
 
-Each value is any JSON value, written inline. The model
-writes `predictions.jsonl` in the same form, with one record for each output.
+Each value is any JSON value, written inline. Instead of a `value`, a request
+can give the `path` of a file inside `input/`, such as an image, relative to
+`input/`:
+
+```text
+{"id": "q2", "path": "images/q2.png"}
+```
+
+When Agentomics writes a split, it copies only the files that the split's
+requests point to. The model writes `predictions.jsonl` in the same form as the
+references, with one record for each output and every value inline.
 
 `metadata.json` must name the task type and the scorer in `task_metadata`:
 

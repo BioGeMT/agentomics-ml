@@ -15,6 +15,7 @@ class ManifestRecord:
     id: str
     request_id: str | None = None
     value: object = None
+    path: Path | None = None
     output_count: int | None = None
 
 
@@ -31,36 +32,52 @@ def _required_string(record: dict, key: str) -> str:
     return value
 
 
+def _local_file(record: dict, root: Path) -> Path:
+    path = Path(_required_string(record, "path"))
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"path must stay within the manifest directory: {path}")
+    resolved = (root / path).resolve()
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError(f"path must name a file within the manifest directory: {path}")
+    return path
+
+
 def _reject_constant(value: str) -> None:
     raise ValueError(f"invalid JSON constant {value}")
 
 
-def _parse_record(raw: dict, *, requests: bool) -> ManifestRecord:
+def _parse_record(raw: dict, root: Path, *, requests: bool) -> ManifestRecord:
     if not isinstance(raw, dict):
         raise ValueError("expected a JSON object")
     fields = {"id", "value"}
-    fields.update({"output_count"} if requests else {"request_id"})
+    fields.update({"path", "output_count"} if requests else {"request_id"})
     extra = raw.keys() - fields
     if extra:
         raise ValueError(f"unexpected fields: {', '.join(sorted(extra))}")
-    if "value" not in raw:
+    if requests and ("value" in raw) == ("path" in raw):
+        raise ValueError("expected exactly one of value or path")
+    if not requests and "value" not in raw:
         raise ValueError("expected a value")
     return ManifestRecord(
         id=_required_string(raw, "id"),
         request_id=None if requests else _required_string(raw, "request_id"),
-        value=raw["value"],
+        value=raw.get("value"),
+        path=_local_file(raw, root) if "path" in raw else None,
         output_count=output_count(raw["output_count"]) if "output_count" in raw else None,
     )
 
 
 def read_manifest(path: Path, *, requests: bool = False) -> dict[str, ManifestRecord]:
-    """Read records by ID."""
+    """Read records by ID and check that each request path names a file within the manifest directory."""
     records = {}
+    root = path.parent.resolve()
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
                 raw = json.loads(line, parse_constant=_reject_constant)
-                record = _parse_record(raw, requests=requests)
+                record = _parse_record(raw, root, requests=requests)
+                if record.path is not None and (root / record.path).resolve() == path.resolve():
+                    raise ValueError("path cannot point to its own manifest")
                 if record.id in records:
                     raise ValueError(f"duplicate id {record.id!r}")
                 records[record.id] = record
@@ -74,7 +91,11 @@ def read_manifest(path: Path, *, requests: bool = False) -> dict[str, ManifestRe
 def write_manifest(path: Path, records: list[ManifestRecord]) -> None:
     with path.open("w", encoding="utf-8") as stream:
         for record in records:
-            row = {"id": record.id, "value": record.value}
+            row = {"id": record.id}
+            if record.path is None:
+                row["value"] = record.value
+            else:
+                row["path"] = record.path.as_posix()
             for key in ("request_id", "output_count"):
                 value = getattr(record, key)
                 if value is not None:
