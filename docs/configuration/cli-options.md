@@ -14,7 +14,7 @@ the container. See [Installation](../getting-started/installation.md).
 | `--dataset <name>` | Dataset name | Interactive selection |
 | `--iterations <n>` | Number of iterations | Prompted in interactive mode (default 5) |
 | `--val-metric <metric>` | Validation metric to optimize | Task-based default (`AUROC` for classification, `MAE` for regression) |
-| `--task-type <classification\|regression>` | Task type to use while preparing the selected raw dataset | Dataset config or interactive preparation prompt |
+| `--task-type <classification\|regression\|conditional_generation>` | Task type to use while preparing the selected raw dataset; conditional generation also needs `task_metadata` in `metadata.json` | Dataset config or interactive preparation prompt |
 | `--timeout <seconds>` | Time limit for entire run | None |
 | `--split-timeout <seconds>` | Time limit after which the agent may no longer change train/validation split | None |
 | `--run-python-timeout <seconds>` | Timeout in seconds for each run_python tool execution - this will determine the maximum training time | `21600` (6 hours) |
