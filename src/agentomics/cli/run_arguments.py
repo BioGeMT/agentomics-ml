@@ -42,8 +42,7 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> None:
     run_arguments.add_argument(
         "--val-metric",
         help=(
-            "Validation metric to optimize; defaults to AUROC for classification "
-            "and MAE for regression"
+            "Validation metric to optimize; defaults to the task's default metric"
         ),
     )
     run_arguments.add_argument(
