@@ -49,7 +49,7 @@ class PredictionExplorationStep(AgentomicsAgenticStep):
         )
         return f"""
             Your next task: Identify where the model's predictions on the validation set ({validation_path}) succeed, fail, and prediction biases.
-            The predictions of the inference script on the validation set are already in {predictions_path}. Reference data, when available, is in {labels_path}.
+            The predictions of the inference script on the validation set are already in {predictions_path}, and the validation references are in {labels_path}.
             Analyze these predictions; do not run inference again. To analyze a subset of the validation set, filter these predictions.
             If you need to write code for the analysis, create a separate script.
             """

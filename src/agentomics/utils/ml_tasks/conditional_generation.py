@@ -189,7 +189,7 @@ class ConditionalGenerationTask(MLTask):
 
     def split_layout_description(self) -> str:
         return (
-            f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and may contain {self.reference_filename} "
+            f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and {self.reference_filename} "
             f"alongside {INPUT_DIR_NAME}/. "
             "Reference samples link to requests by request_id. Each record stores its JSON value inline."
         )
