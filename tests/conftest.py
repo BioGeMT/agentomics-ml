@@ -172,7 +172,7 @@ def replace_tool(default_agent_config: Config):
 
 @pytest.fixture
 def initialized_data_module_config(tmp_path: Path) -> DataModuleConfig:
-    """Create the config of a data collection with an initialized collected data folder."""
+    """Create the config of a data module workspace with an initialized collected data folder."""
     config = DataModuleConfig(
         workspace_dir=tmp_path,
         collector_model_name="test-model",

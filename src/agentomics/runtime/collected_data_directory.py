@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
@@ -96,11 +97,22 @@ def move_into_collected_data_directory(
     return _get_manifest_path(config, target), new_manifests
 
 
-def validate_manifest_paths(config: DataModuleConfig, paths: list[str]) -> None:
+def validate_paths_cover_manifest(config: DataModuleConfig, paths: list[str]) -> None:
+    """Check that each path is a file or folder of the manifest, and that each file of the manifest is under exactly one path."""
     entries = load_manifest(config)
     unrecorded_paths = [path for path in paths if not _find_entries(entries, path)]
     if unrecorded_paths:
         raise ValueError(f"These paths are not in the manifest: {unrecorded_paths}")
+    path_counts = Counter(entry.path for path in paths for entry in _find_entries(entries, path))
+    uncovered_paths = [entry.path for entry in entries if path_counts[entry.path] == 0]
+    repeated_paths = [path for path, count in path_counts.items() if count > 1]
+    if uncovered_paths or repeated_paths:
+        # Only the first files are listed, because an unpacked archive can hold thousands of files.
+        raise ValueError(
+            f"Each file of the manifest must be under exactly one path. {len(uncovered_paths)} files are under no "
+            f"path, such as {uncovered_paths[:10]}, and {len(repeated_paths)} files are under more than one path, "
+            f"such as {repeated_paths[:10]}."
+        )
 
 
 def discard_from_collected_data_directory(config: DataModuleConfig, path: str) -> list[ManifestEntry]:
@@ -115,15 +127,15 @@ def discard_from_collected_data_directory(config: DataModuleConfig, path: str) -
     return discarded
 
 
+def append_data_collection_review(config: DataModuleConfig, review: BaseModel) -> None:
+    with config.collection_reviews_path.open("a", encoding="utf-8") as file:
+        file.write(review.model_dump_json() + "\n")
+
+
 def _find_entries(entries: list[ManifestEntry], path: str) -> list[ManifestEntry]:
     """Return the entry of a file, or the entries of the files in a folder."""
     path = path.rstrip("/")
     return [entry for entry in entries if entry.path == path or entry.path.startswith(f"{path}/")]
-
-
-def append_data_collection_review(config: DataModuleConfig, review: BaseModel) -> None:
-    with config.collection_reviews_path.open("a", encoding="utf-8") as file:
-        file.write(review.model_dump_json() + "\n")
 
 
 def _get_manifest_path(config: DataModuleConfig, path: Path) -> str:

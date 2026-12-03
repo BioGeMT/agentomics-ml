@@ -76,12 +76,12 @@ def main() -> int:
     parser.add_argument("--reviewer-model", required=True)
     arguments = parser.parse_args()
     run_data_module_workflow(
-        arguments.spec,
-        arguments.workspace_dir,
-        arguments.provider,
-        arguments.collector_model,
-        arguments.processor_model,
-        arguments.reviewer_model,
+        spec_path=arguments.spec,
+        workspace_dir=arguments.workspace_dir,
+        provider_name=arguments.provider,
+        collector_model_name=arguments.collector_model,
+        processor_model_name=arguments.processor_model,
+        reviewer_model_name=arguments.reviewer_model,
     )
     return 0
 

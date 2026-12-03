@@ -79,21 +79,29 @@ class MLTask(ABC):
         return None
 
     def processed_labels_description(self) -> str:
-        """Optional task-specific description of the labels of processed data, for the data processing agent."""
+        """Optional task-specific sentence on how to write the labels of processed data.
+
+        Processed data are the samples that the data processing agent builds from
+        collected files. The sentence is added to that agent's prompt, for example
+        "The labels are numbers." Return "" when the task has no rule to state.
+        """
         return ""
 
     def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
         """Apply optional task-specific rules to the labels of processed data.
 
         `labels` contains `id` and `label` columns, and `classes` are the classes
-        of the data collection. Raise `ValueError` if the labels violate the task's rules.
+        of the data collection. Raise `ValueError` if the labels violate the task's rules;
+        the message is sent to the data processing agent, so it should say what to fix.
         """
         return None
 
     def summarize_processed_labels(self, labels: pd.DataFrame) -> dict:
         """Return a JSON-serializable summary of the labels of processed data.
 
-        `labels` contains `id` and `label` columns.
+        `labels` contains `id` and `label` columns. The summary is given to the
+        reviewer of the processed data as JSON, so that it sees the distribution of
+        the labels without reading every row, for example the number of samples per class.
         """
         return {"count": len(labels)}
 

@@ -144,11 +144,12 @@ class ClassificationTask(MLTask):
 
     def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
         found_labels = set(labels[LABEL_COLUMN_NAME])
-        if found_labels != set(classes):
+        expected_labels = set(classes)
+        if found_labels != expected_labels:
             raise ValueError(
-                f"The labels must be exactly the classes {sorted(classes)}. "
-                f"Classes without a sample: {sorted(set(classes) - found_labels)}. "
-                f"Labels that are not a class: {sorted(found_labels - set(classes))[:10]} (showing up to 10)"
+                f"The labels must be exactly the classes {sorted(expected_labels)}. "
+                f"Classes without a sample: {sorted(expected_labels - found_labels)}. "
+                f"Labels that are not a class: {sorted(found_labels - expected_labels)[:10]} (showing up to 10)"
             )
 
     def summarize_processed_labels(self, labels: pd.DataFrame) -> dict:

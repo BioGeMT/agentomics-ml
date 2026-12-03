@@ -3,7 +3,7 @@ import pytest
 from agentomics.runtime.collected_data_directory import (
     move_into_collected_data_directory,
     validate_collected_data_directory,
-    validate_manifest_paths,
+    validate_paths_cover_manifest,
 )
 
 
@@ -49,14 +49,23 @@ def test_file_that_fails_to_be_hashed_is_not_moved_into_the_folder(initialized_d
     validate_collected_data_directory(initialized_data_module_config)
 
 
-def test_recorded_file_and_the_folder_that_holds_it_are_manifest_paths(initialized_data_module_config):
+@pytest.mark.parametrize("paths", [["files/data.csv"], ["files/"]])
+def test_file_or_the_folder_that_holds_it_covers_the_manifest(initialized_data_module_config, paths):
     _add_file(initialized_data_module_config)
 
-    validate_manifest_paths(initialized_data_module_config, ["files/data.csv", "files/"])
+    validate_paths_cover_manifest(initialized_data_module_config, paths)
 
 
-def test_path_that_the_manifest_does_not_record_is_not_a_manifest_path(initialized_data_module_config):
+@pytest.mark.parametrize(
+    ("paths", "message"),
+    [
+        (["files/data.csv", "files/other.csv"], "files/other.csv"),
+        ([], "1 files are under no path"),
+        (["files/data.csv", "files/"], "1 files are under more than one path"),
+    ],
+)
+def test_paths_that_do_not_name_each_file_of_the_manifest_once_do_not_cover_it(initialized_data_module_config, paths, message):
     _add_file(initialized_data_module_config)
 
-    with pytest.raises(ValueError, match="files/other.csv"):
-        validate_manifest_paths(initialized_data_module_config, ["files/data.csv", "files/other.csv"])
+    with pytest.raises(ValueError, match=message):
+        validate_paths_cover_manifest(initialized_data_module_config, paths)

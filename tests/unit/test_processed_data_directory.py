@@ -1,6 +1,7 @@
 import pytest
 
 from agentomics.agents.data_collection.spec import DataCollectionSpec
+from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.runtime.processed_data_directory import validate_processed_data_directory
 from tests.helpers import write_processed_data
 
@@ -35,7 +36,7 @@ def test_labels_that_do_not_fit_the_task_make_the_folder_invalid(initialized_dat
         validate_processed_data_directory(initialized_data_module_config, spec)
 
 
-def test_annotations_without_a_sample_make_the_folder_invalid(initialized_data_module_config):
+def test_sample_missing_from_the_annotations_makes_the_folder_invalid(initialized_data_module_config):
     write_processed_data(initialized_data_module_config, {"a": "benign", "b": "malignant"}, annotation_ids=["a"])
 
     with pytest.raises(ValueError, match="exactly the ids"):
@@ -47,6 +48,15 @@ def test_file_next_to_the_input_and_the_labels_makes_the_folder_invalid(initiali
     (initialized_data_module_config.samples_dir / "notes.txt").write_text("x", encoding="utf-8")
 
     with pytest.raises(ValueError, match="notes.txt"):
+        validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
+
+
+def test_symlink_among_the_samples_makes_the_folder_invalid(initialized_data_module_config, tmp_path):
+    write_processed_data(initialized_data_module_config, {"a": "benign", "b": "malignant"})
+    (tmp_path / "outside.csv").write_text("id\n", encoding="utf-8")
+    (initialized_data_module_config.samples_dir / INPUT_DIR_NAME / "linked.csv").symlink_to(tmp_path / "outside.csv")
+
+    with pytest.raises(ValueError, match="not symlinks"):
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
 
 

@@ -14,7 +14,7 @@ from agentomics.agents.data_processing.capabilities import create_data_processin
 from agentomics.agents.data_processing.reviewer import review_processed_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
-from agentomics.runtime.collected_data_directory import validate_manifest_paths
+from agentomics.runtime.collected_data_directory import validate_paths_cover_manifest
 from agentomics.runtime.filesystem import chown_tree_to_root
 from agentomics.runtime.processed_data_directory import (
     initialize_processed_data_directory,
@@ -45,12 +45,23 @@ each in one subfolder, with the id as the file name.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} has the columns {ID_COLUMN_NAME} and {LABEL_COLUMN_NAME}, \
 and one row per sample. {get_task(task_type).processed_labels_description()}
 - {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME} has a column {ID_COLUMN_NAME}, one row per sample, and every \
-column that tells which samples are related, such as the gene, the protein family, the donor or the collected file \
-a sample comes from. The samples are split by these columns later, and no model sees them.
+column that tells which samples are related, such as the collected file a sample comes from. These columns are \
+not inputs of the samples.
 Build the samples only from the collected files. Search the web only for how to read and process them. Do not \
 split the samples into training and test sets. If the collected files do not provide something the spec asks for, \
 do not make it up: report it in your output.
 When you are done, give your output."""
+
+
+class AnnotationColumn(BaseModel):
+    name: str = Field(description="The name of the column in the sample annotations")
+    description: str = Field(description="What the column holds")
+
+
+class UnusedRecords(BaseModel):
+    path: str = Field(description="The collected file the records are in, as the manifest records it")
+    record_count: int = Field(ge=1, description="How many records of the file are not samples for this reason")
+    reason: str = Field(description="Why these records are not samples")
 
 
 class UnusedCollectedFile(BaseModel):
@@ -64,17 +75,21 @@ class DataProcessingOutput(AgenticStepOutput):
         "How the label of a sample was derived from the collected files: the file, the column or measurement, "
         "the units, and any threshold or conversion"
     ))
-    annotation_columns: str = Field(description="What each column of the sample annotations holds")
+    annotation_columns: list[AnnotationColumn] = Field(description=(
+        f"Each column of the sample annotations other than {ID_COLUMN_NAME}"
+    ))
     files_used: list[str] = Field(min_length=1, description=(
         "The collected files the samples come from, each as the manifest records it, "
         "or as the folder an archive was unpacked into"
     ))
-    files_not_used: list[UnusedCollectedFile] = Field(description="The collected files no sample comes from")
-    records_not_used: str = Field(description=(
-        "Which records of the used files are not samples, with how many and why. Empty when every record is a sample"
+    files_not_used: list[UnusedCollectedFile] = Field(description=(
+        "The collected files no sample comes from. Together with files_used, they name each collected file exactly once"
     ))
-    missing_data: str = Field(description=(
-        "What the spec asks for that the collected files do not provide. Empty when nothing is missing"
+    records_not_used: list[UnusedRecords] = Field(description=(
+        "The records of the used files that are not samples, one item per file and reason"
+    ))
+    missing_data: list[str] = Field(description=(
+        "Each thing the spec asks for that the collected files do not provide"
     ))
 
 
@@ -102,25 +117,28 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
 
     def on_step_start(self) -> None:
         super().on_step_start()
-        # The agent's code runs as the agent user, which owns its working folder and can only read the collected files.
-        chown_tree_to_root(self.config.collected_data_dir)
+        # The agent's code runs as the agent user, which owns its working folder and can only read the rest of the workspace.
+        chown_tree_to_root(self.config.workspace_dir)
         initialize_processed_data_directory(self.config, Config.AGENT_USER)
 
     def step_validators(self) -> list[Callable]:
         async def _require_valid_processed_data(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
             try:
                 validate_processed_data_directory(self.config, self.spec)
-                validate_manifest_paths(self.config, [*result.files_used, *(file.path for file in result.files_not_used)])
+                validate_paths_cover_manifest(self.config, [*result.files_used, *(file.path for file in result.files_not_used)])
             except ValueError as error:
                 raise ModelRetry(str(error)) from error
             return result
+        return [_require_valid_processed_data]
 
+    def build_validators(self) -> list[Callable]:
         async def _require_accepting_review(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
             review = await review_processed_data(self.config, self.spec, self.reviewer_model, result)
             if not review.accepted:
                 raise ModelRetry(f"A reviewer did not accept your samples:\n{review.model_dump_json(indent=2)}")
             return result
-        return [_require_valid_processed_data, _require_accepting_review]
+        # The review runs only after the checks of the base class have passed, because it is the expensive check.
+        return [*super().build_validators(), _require_accepting_review]
 
     def _build_user_prompt(self) -> str:
         return (

@@ -14,14 +14,17 @@ from agentomics.datasets.data_contract import (
     validate_and_read_labels,
     validate_split_entries,
 )
+from agentomics.runtime.filesystem import find_symlinks_in_dir
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.ml_tasks import get_task
 
 
 def initialize_processed_data_directory(config: DataModuleConfig, agent_user: str) -> None:
     config.processed_data_dir.mkdir(exist_ok=True)
-    subprocess.run(["chown", agent_user, str(config.processed_data_dir)], check=True)
-    config.processing_traces_dir.mkdir(exist_ok=True)
+    # Recursive, so that a rerun can change the files of a failed attempt, which the host user owns after a run.
+    subprocess.run(["chown", "-R", agent_user, str(config.processed_data_dir)], check=True)
+    # Outside the working folder of the agent, so that the agent cannot change the traces and reviews of its step.
+    config.processing_traces_dir.mkdir(parents=True, exist_ok=True)
 
 
 def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollectionSpec) -> None:
@@ -29,6 +32,11 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollec
     if not input_dir.is_dir() or not any(input_dir.iterdir()):
         raise ValueError(f"{input_dir} must be a folder that holds the data of the samples")
     validate_split_entries(config.samples_dir, DataModuleConfig.SAMPLES_DIRNAME)
+    symlinks = find_symlinks_in_dir(config.samples_dir) + [
+        path for path in [config.sample_annotations_path] if path.is_symlink()
+    ]
+    if symlinks:
+        raise ValueError(f"The samples and the sample annotations must be files, not symlinks: {symlinks}")
     labels = load_processed_labels(config)
     get_task(spec.task_type).validate_processed_labels(labels, spec.classes)
     if not config.sample_annotations_path.is_file():
