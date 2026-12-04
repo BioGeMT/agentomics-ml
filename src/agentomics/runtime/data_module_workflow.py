@@ -48,7 +48,13 @@ def run_data_module_workflow(
         reviewer_model = provider.create_model(config.reviewer_model_name, config.use_proxy, config.llm_response_timeout)
         initialize_collected_data_directory(config)
         validate_collected_data_directory(config)
-        asyncio.run(_run_steps(config, spec, collector_model, processor_model, reviewer_model))
+        asyncio.run(_run_steps(
+            config=config,
+            spec=spec,
+            collector_model=collector_model,
+            processor_model=processor_model,
+            reviewer_model=reviewer_model,
+        ))
     finally:
         restore_host_ownership(workspace_dir)
 
@@ -61,9 +67,9 @@ async def _run_steps(
     reviewer_model: Model,
 ) -> None:
     # The steps run in one event loop, because a model keeps its connections to the provider between the steps.
-    await DataCollectionStep(config, spec, collector_model, reviewer_model).run()
+    await DataCollectionStep(config, spec, collector_model=collector_model, reviewer_model=reviewer_model).run()
     initialize_shared_environment(config.agent_environment_path, Config.AGENT_USER)
-    await DataProcessingStep(config, spec, processor_model, reviewer_model).run()
+    await DataProcessingStep(config, spec, processor_model=processor_model, reviewer_model=reviewer_model).run()
 
 
 def main() -> int:

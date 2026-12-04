@@ -140,7 +140,7 @@ class ClassificationTask(MLTask):
             raise ValueError("classification needs at least two distinct classes")
 
     def processed_labels_description(self) -> str:
-        return "The labels are the classes of the spec, written as the spec writes them."
+        return "The labels are the classes of the spec, written as the spec writes them, and each class has at least one sample."
 
     def validate_processed_labels(self, labels: pd.DataFrame, classes: list[str] | None) -> None:
         found_labels = set(labels[LABEL_COLUMN_NAME])

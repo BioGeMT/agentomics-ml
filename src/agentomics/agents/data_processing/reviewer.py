@@ -19,16 +19,19 @@ REVIEWER_SYSTEM_PROMPT = f"""You review the samples another agent built from col
 task. The agent has to build one set of samples whose labels all mean the same thing. You receive the spec of the \
 task, the manifest of the collected files, the agent's output and a summary of the labels. \
 {DataModuleConfig.COLLECTED_DATA_DIRNAME}/ holds the collected files, and \
-{DataModuleConfig.PROCESSED_DATA_DIRNAME}/ holds the samples, the sample annotations and the agent's code.
+{DataModuleConfig.PROCESSED_DATA_DIRNAME}/{DataModuleConfig.PROCESSING_WORK_DIRNAME}/ holds the samples, the sample \
+annotations and the agent's code.
 Read the agent's code, and look inside the samples and the collected files. Check that:
 - One sample is what the spec describes, and its data hold nothing but the inputs the spec lists.
 - The label of a sample is what its source records, with the meaning the spec gives it.
 - All labels mean the same thing: labels recorded in ways that cannot be compared are not in the same set of \
 samples. When more than one of these ways fits the spec, the kept one is the one with the most records.
-- The same record does not appear twice or with two labels.
+- The same record does not appear twice or with two labels. Different records with the same inputs are separate \
+samples, and a column of the sample annotations gives them the same value.
 - Each collected file or record that is left out has a sound reason. That its label cannot be compared with the \
 kept ones is a sound reason.
-- The sample annotations hold the columns that tell which samples are related.
+- The sample annotations hold the columns that tell which samples are related, and no column derived from the \
+labels.
 Accept when all of these hold. Otherwise list each issue concretely. Do not reject only because data are few or \
 missing when the agent's output reports it. Do not ask for more than one set of samples, or for a split into \
 training and test sets."""

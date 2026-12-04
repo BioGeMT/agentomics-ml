@@ -9,7 +9,7 @@ from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agentomics.agents.data_collection.spec import DataCollectionSpec
-from agentomics.agents.data_processing.processor import AnnotationColumn, DataProcessingOutput, DataProcessingStep
+from agentomics.agents.data_processing.processor import DataProcessingOutput, DataProcessingStep, SampleAnnotationColumn
 from agentomics.agents.data_processing.reviewer import DataProcessingReview
 from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
 from agentomics.utils.config import Config
@@ -42,7 +42,7 @@ REGRESSION_LABELS = {"a": "1.5", "b": "-2"}
 OUTPUT = DataProcessingOutput(
     sample_definition="One patient, a row of the table.",
     label_definition="The diagnosis column of a.csv.",
-    annotation_columns=[AnnotationColumn(name="source", description="The collected file of the sample.")],
+    annotation_columns=[SampleAnnotationColumn(name="source", description="The collected file of the sample.")],
     files_used=["files/a.csv"],
     files_not_used=[],
     records_not_used=[],
@@ -113,18 +113,19 @@ def test_the_processing_and_each_review_write_a_trace_in_the_order_they_ran(data
     assert all(path.stat().st_size > 0 for path in traces)
 
 
-def test_agent_user_can_read_and_cannot_change_the_traces_and_reviews_of_its_step(data_module_config_with_collected_file):
+def test_agent_user_can_read_and_cannot_change_the_output_traces_and_reviews_of_its_step(data_module_config_with_collected_file):
     config = data_module_config_with_collected_file
     write_processed_data(config, CLASSIFICATION_LABELS)
     asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, create_model_calling_output_tool(OUTPUT), _create_reviewer_model([True])).run())
-    # The agent user must reach the workspace, so that a refused change comes from the logs folder itself.
+    # The agent user must reach the workspace, so that a refused change comes from the processed data folder itself.
     subprocess.run(["chmod", "o+x", *map(str, config.workspace_dir.parents)], check=True)
-    logs = [*config.processing_traces_dir.iterdir(), config.processing_reviews_path]
+    logs = [config.processed_data_dir / DataProcessingStep.output_filename, *config.processing_traces_dir.iterdir(), config.processing_reviews_path]
     contents_before = [path.read_bytes() for path in logs]
 
     assert all(_run_as_agent_user(f"cat {path}") == 0 for path in logs)
     assert all(_run_as_agent_user(f"echo tampered >> {path}") != 0 for path in logs)
-    assert _run_as_agent_user(f"rm -rf {config.processing_logs_dir}") != 0
+    assert _run_as_agent_user(f"rm -rf {config.processing_traces_dir}") != 0
+    assert _run_as_agent_user(f"touch {config.processed_data_dir / 'new.json'}") != 0
     assert [path.read_bytes() for path in logs] == contents_before
 
 

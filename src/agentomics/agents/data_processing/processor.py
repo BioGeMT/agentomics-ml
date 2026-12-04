@@ -45,20 +45,21 @@ each in one subfolder, with the id as the file name.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} has the columns {ID_COLUMN_NAME} and {LABEL_COLUMN_NAME}, \
 and one row per sample. {get_task(task_type).processed_labels_description()}
 - {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME} has a column {ID_COLUMN_NAME}, one row per sample, and every \
-column that tells which samples are related, such as the collected file a sample comes from. These columns are \
-not inputs of the samples.
+column that tells which samples are related. These columns are neither inputs of the samples nor derived from their \
+labels. Different records with the same inputs stay separate samples, and one of these columns gives them the same \
+value.
 Build the samples only from the collected files. Search the web only for how to read and process them. Do not \
 split the samples into training and test sets. If the collected files do not provide something the spec asks for, \
 do not make it up: report it in your output.
 When you are done, give your output."""
 
 
-class AnnotationColumn(BaseModel):
+class SampleAnnotationColumn(BaseModel):
     name: str = Field(description="The name of the column in the sample annotations")
-    description: str = Field(description="What the column holds")
+    description: str = Field(description="What the samples that share a value in this column have in common")
 
 
-class UnusedRecords(BaseModel):
+class UnusedCollectedRecords(BaseModel):
     path: str = Field(description="The collected file the records are in, as the manifest records it")
     record_count: int = Field(ge=1, description="How many records of the file are not samples for this reason")
     reason: str = Field(description="Why these records are not samples")
@@ -75,7 +76,7 @@ class DataProcessingOutput(AgenticStepOutput):
         "How the label of a sample was derived from the collected files: the file, the column or measurement, "
         "the units, and any threshold or conversion"
     ))
-    annotation_columns: list[AnnotationColumn] = Field(description=(
+    annotation_columns: list[SampleAnnotationColumn] = Field(description=(
         f"Each column of the sample annotations other than {ID_COLUMN_NAME}"
     ))
     files_used: list[str] = Field(min_length=1, description=(
@@ -85,7 +86,7 @@ class DataProcessingOutput(AgenticStepOutput):
     files_not_used: list[UnusedCollectedFile] = Field(description=(
         "The collected files no sample comes from. Together with files_used, they name each collected file exactly once"
     ))
-    records_not_used: list[UnusedRecords] = Field(description=(
+    records_not_used: list[UnusedCollectedRecords] = Field(description=(
         "The records of the used files that are not samples, one item per file and reason"
     ))
     missing_data: list[str] = Field(description=(
@@ -144,7 +145,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
         return (
             f"Spec:\n{self.spec.model_dump_json(indent=2)}\n\n"
             f"Collected data folder: {self.config.collected_data_dir}\n"
-            f"Working folder: {self.config.processed_data_dir}"
+            f"Working folder: {self.config.processing_work_dir}"
         )
 
     async def _execute(self) -> AgenticStepOutput:
@@ -155,7 +156,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             max_steps=self.config.max_steps,
             max_validation_retries=self.config.max_validation_retries,
             max_tool_retries=self.config.max_tool_retries,
-            tools=create_code_tools(self.config, self.step_dir),
+            tools=create_code_tools(self.config, self.config.processing_work_dir),
             capabilities=create_data_processing_capabilities(),
             system_prompt=_get_processor_system_prompt(self.spec.task_type),
             trace_path=get_timestamped_trace_path(self.config.processing_traces_dir, "processing"),

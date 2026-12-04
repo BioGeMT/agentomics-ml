@@ -9,7 +9,7 @@ from typing import ClassVar
 class DataModuleConfig:
     COLLECTED_DATA_DIRNAME: ClassVar[str] = "collected_data"
     PROCESSED_DATA_DIRNAME: ClassVar[str] = "processed_data"
-    PROCESSING_LOGS_DIRNAME: ClassVar[str] = "processing_logs"
+    PROCESSING_WORK_DIRNAME: ClassVar[str] = "work"
     FILES_DIRNAME: ClassVar[str] = "files"
     MANIFEST_FILENAME: ClassVar[str] = "manifest.json"
     REVIEWS_FILENAME: ClassVar[str] = "reviews.jsonl"
@@ -74,24 +74,24 @@ class DataModuleConfig:
         return self.workspace_dir / self.PROCESSED_DATA_DIRNAME
 
     @property
+    def processing_work_dir(self) -> Path:
+        return self.processed_data_dir / self.PROCESSING_WORK_DIRNAME
+
+    @property
     def samples_dir(self) -> Path:
-        return self.processed_data_dir / self.SAMPLES_DIRNAME
+        return self.processing_work_dir / self.SAMPLES_DIRNAME
 
     @property
     def sample_annotations_path(self) -> Path:
-        return self.processed_data_dir / self.SAMPLE_ANNOTATIONS_FILENAME
-
-    @property
-    def processing_logs_dir(self) -> Path:
-        return self.workspace_dir / self.PROCESSING_LOGS_DIRNAME
+        return self.processing_work_dir / self.SAMPLE_ANNOTATIONS_FILENAME
 
     @property
     def processing_reviews_path(self) -> Path:
-        return self.processing_logs_dir / self.REVIEWS_FILENAME
+        return self.processed_data_dir / self.REVIEWS_FILENAME
 
     @property
     def processing_traces_dir(self) -> Path:
-        return self.processing_logs_dir / self.TRACES_DIRNAME
+        return self.processed_data_dir / self.TRACES_DIRNAME
 
     @property
     def max_download_bytes(self) -> int | None:

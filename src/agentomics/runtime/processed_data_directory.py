@@ -20,11 +20,11 @@ from agentomics.utils.ml_tasks import get_task
 
 
 def initialize_processed_data_directory(config: DataModuleConfig, agent_user: str) -> None:
-    config.processed_data_dir.mkdir(exist_ok=True)
-    # Recursive, so that a rerun can change the files of a failed attempt, which the host user owns after a run.
-    subprocess.run(["chown", "-R", agent_user, str(config.processed_data_dir)], check=True)
-    # Outside the working folder of the agent, so that the agent cannot change the traces and reviews of its step.
     config.processing_traces_dir.mkdir(parents=True, exist_ok=True)
+    config.processing_work_dir.mkdir(exist_ok=True)
+    # Only the working folder, so that the agent cannot change the output, traces and reviews of its step.
+    # Recursive, so that a rerun can change the files of a failed attempt, which the host user owns after a run.
+    subprocess.run(["chown", "-R", agent_user, str(config.processing_work_dir)], check=True)
 
 
 def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollectionSpec) -> None:
@@ -32,7 +32,7 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollec
     if not input_dir.is_dir() or not any(input_dir.iterdir()):
         raise ValueError(f"{input_dir} must be a folder that holds the data of the samples")
     validate_split_entries(config.samples_dir, DataModuleConfig.SAMPLES_DIRNAME)
-    symlinks = find_symlinks_in_dir(config.samples_dir) + [
+    symlinks = find_symlinks_in_dir(config.samples_dir, include_root=True) + [
         path for path in [config.sample_annotations_path] if path.is_symlink()
     ]
     if symlinks:

@@ -60,6 +60,16 @@ def test_symlink_among_the_samples_makes_the_folder_invalid(initialized_data_mod
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
 
 
+def test_samples_folder_that_is_a_symlink_makes_the_folder_invalid(initialized_data_module_config, tmp_path):
+    config = initialized_data_module_config
+    write_processed_data(config, {"a": "benign", "b": "malignant"})
+    config.samples_dir.rename(tmp_path / "outside")
+    config.samples_dir.symlink_to(tmp_path / "outside")
+
+    with pytest.raises(ValueError, match="not symlinks"):
+        validate_processed_data_directory(config, CLASSIFICATION_SPEC)
+
+
 def test_missing_samples_make_the_folder_invalid(initialized_data_module_config):
     with pytest.raises(ValueError, match="must be a folder that holds the data of the samples"):
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
