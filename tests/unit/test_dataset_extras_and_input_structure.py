@@ -3,11 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from agentomics.datasets.data_contract import (
-    record_input_dir_structure,
-    validate_splits,
-)
+from agentomics.datasets.data_contract import record_input_dir_structure
 from agentomics.datasets.dataset_preparation import prepare_dataset
+from agentomics.utils.ml_tasks.classification import ClassificationTask
 
 
 def test_input_structure_records_only_top_level_files_and_directories(tmp_path: Path):
@@ -37,7 +35,7 @@ def test_split_contract_accepts_symlinked_samples_in_matching_directory(
         encoding="utf-8",
     )
 
-    validate_splits(
+    ClassificationTask()._validate_splits(
         {"validation": validation_split},
         expected_input_structure=["audio/"],
     )
@@ -52,7 +50,7 @@ def test_split_contract_distinguishes_file_from_directory(tmp_path: Path):
     )
 
     with pytest.raises(ValueError):
-        validate_splits(
+        ClassificationTask()._validate_splits(
             {"validation": validation_split},
             expected_input_structure=["data"],
         )
