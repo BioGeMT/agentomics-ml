@@ -6,7 +6,6 @@ from pydantic_ai.models import ModelRequestParameters
 
 from agentomics.agents.steps.iteration_plan import IterationPlanStep
 from agentomics.utils.providers.anthropic_provider import AnthropicProvider
-from agentomics.utils.providers.codex_auth import CodexAuthStore
 from agentomics.utils.providers.ollama_provider import OllamaProvider
 from agentomics.utils.providers.openai_provider import OpenAiProvider
 from agentomics.utils.providers.openrouter_provider import OpenRouterProvider
@@ -22,10 +21,9 @@ from agentomics.utils.providers.provider import Provider
         (lambda: Provider("custom", "https://custom.test/v1", "test-key"), "gpt-5.4"),
         (lambda: Provider("custom", "https://custom.test/v1", "test-key"), "my-reasoning-model"),
     ],
-    ids=["openai", "codex", "anthropic", "openrouter", "custom", "custom-unknown-model"],
+    ids=["openai", "anthropic", "openrouter", "custom", "custom-unknown-model"],
 )
-def test_planning_agent_asks_for_high_reasoning(monkeypatch, create_provider, model_name):
-    monkeypatch.setattr(CodexAuthStore, "get_account_id", lambda self: "test-account")
+def test_planning_agent_asks_for_high_reasoning(create_provider, model_name):
     config = SimpleNamespace(max_validation_retries=1, temperature=0.7, max_steps=1)
     provider = create_provider()
     model = provider.create_model(model_name, use_proxy=False, llm_response_timeout=30)
