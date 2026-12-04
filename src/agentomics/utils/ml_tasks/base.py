@@ -17,8 +17,8 @@ from agentomics.datasets.data_contract import (
     TRAIN_SPLIT,
     validate_and_read_labels,
     validate_generated_split,
+    validate_input_structure,
     validate_split_entries,
-    validate_splits,
 )
 from agentomics.datasets.csv_converter import convert_inference_csv
 from agentomics.datasets.label_processing import load_split_label_dfs
@@ -275,8 +275,31 @@ class TabularMLTask(MLTask):
             numeric_split_labels[split_name].to_csv(destination_split / self.reference_filename, index=False)
             destination_splits[split_name] = destination_split
 
-        validate_splits(destination_splits, input_structure)
+        self._validate_splits(destination_splits, input_structure)
         return {f"{split_name}_rows": len(labels) for split_name, labels in split_labels.items()}, label_metadata
+
+    def _validate_splits(self, split_paths: dict[str, Path], expected_input_structure: list[str]) -> None:
+        for split_name, split_path in split_paths.items():
+            self._validate_split_folder(split_path, split_name, expected_input_structure)
+
+    def _validate_split_folder(
+        self, split_path: Path, split_name: str, expected_input_structure: list[str],
+    ) -> None:
+        """Validate the numeric labels and input layout of a prepared tabular split."""
+        split_path = Path(split_path)
+        if not split_path.is_dir():
+            raise ValueError(f"Split folder must exist and be a directory: {split_path}")
+
+        input_path = split_path / INPUT_DIR_NAME
+        labels_path = split_path / self.reference_filename
+        if not input_path.is_dir() or not labels_path.is_file():
+            raise ValueError(
+                f"{split_name} split folder must contain input/ and {self.reference_filename}: {split_path}"
+            )
+
+        validate_split_entries(split_path, split_name)
+        validate_and_read_labels(labels_path, NUMERIC_LABEL_COLUMN_NAME, require_numeric_values=True)
+        validate_input_structure(input_path, expected_input_structure)
 
     def count_split_samples(self, split_dir: Path) -> int | None:
         labels_path = split_dir / self.reference_filename
@@ -410,7 +433,7 @@ class TabularMLTask(MLTask):
         *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> dict[str, set[str]]:
         metadata = json.loads((dataset_dir / METADATA_FILE_NAME).read_text(encoding="utf-8"))
-        validate_splits(split_dirs, metadata["input_structure"])
+        self._validate_splits(split_dirs, metadata["input_structure"])
         labels = {
             name: pd.read_csv(path / self.reference_filename, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
             for name, path in split_dirs.items()
