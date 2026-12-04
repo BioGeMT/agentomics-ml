@@ -15,6 +15,7 @@ from agentomics.runtime.read_write_utils import (
     update_current_iteration_state,
 )
 from agentomics.runtime.run_lifecycle import prepare_iteration_workspace
+from agentomics.runtime.step_outputs import save_step_output
 from agentomics.utils.config import Config
 
 
@@ -81,6 +82,45 @@ def test_current_iteration_workspace_initialization_is_idempotent(
     initialize_current_iteration_workspace(initialized_run_config)
 
     assert initialized_run_config.current_iteration_dir.is_dir()
+
+
+def test_architecture_table_retains_successful_and_failed_archived_iterations(initialized_run_config, monkeypatch):
+    config = initialized_run_config
+    prepare_iteration_workspace(config, iteration=0)
+    save_step_output(config.current_iteration_dir / "model_architecture", "model_architecture", {
+        "architecture_description": "Average CNN and boosted tree predictions", "hyperparameters": "Small models",
+        "architecture": "Ensemble(cnn, gradient_boosted_trees)",
+    })
+    save_step_output(config.current_iteration_dir / "model_training", "model_training", {
+        "path_to_train_file": "train.py", "path_to_model_file": "training_artifacts/model.pkl",
+        "path_to_artifacts_dir": "training_artifacts", "training_summary": "Trained only the CNN",
+        "unresolved_issues": None,
+        "trained_architecture": "cnn",
+    })
+    update_current_iteration_state(config, ended_at=110.0, status="success")
+    archive_current_iteration(config, 0)
+
+    prepare_iteration_workspace(config, iteration=1)
+    save_step_output(config.current_iteration_dir / "model_architecture", "model_architecture", {
+        "architecture_description": "CNN", "hyperparameters": "3 layers", "architecture": "cnn",
+    })
+    update_current_iteration_state(config, ended_at=120.0, status="failed", failed_step="model_training")
+    archive_current_iteration(config, 1)
+
+    logged = []
+    monkeypatch.setattr(logging_helpers, "is_wandb_active", lambda: True)
+    monkeypatch.setattr(logging_helpers.wandb, "log", lambda data, *, step: logged.append((data, step)))
+
+    logging_helpers.log_architecture_table(config, iteration=1)
+
+    payload, step = logged[0]
+    table = payload["architectures"]
+    assert step == 1
+    assert table.columns == ["iteration", "planned_architecture", "trained_architecture", "iteration_status"]
+    assert table.data == [
+        [0, "ensemble(cnn, gradient_boosted_trees)", "cnn", "success"],
+        [1, "cnn", None, "failed at model_training"],
+    ]
 
 
 def test_run_metrics_sum_tokens_over_all_steps_of_the_iteration():
