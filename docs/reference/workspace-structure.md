@@ -209,7 +209,7 @@ outputs/<agent_id>/
 │   ├── best_iteration.md        # Selected iteration report
 │   ├── best_iteration.pdf       # Selected iteration PDF
 │   ├── markdown/
-│   │   ├── run_report_iter_0.md
+│   │   ├── iteration_0.md
 │   │   └── ...
 │   └── pdf/
 │       ├── iteration_0.pdf

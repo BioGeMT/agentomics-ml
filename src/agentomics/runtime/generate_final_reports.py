@@ -152,7 +152,7 @@ def gather_iteration_inputs(
     iter_dir = config.iteration_dir(iteration)
     validation_metrics = load_validation_metrics(config, iter_dir)
 
-    report_md = config.markdown_reports_dir / f"run_report_iter_{iteration}.md"
+    report_md = config.markdown_reports_dir / f"iteration_{iteration}.md"
     if not report_md.exists():
         report_md = None
 
@@ -564,7 +564,7 @@ def main() -> None:
                 config,
                 iteration=it,
                 iteration_dir=config.iteration_dir(it),
-                report_path=config.markdown_reports_dir / f"run_report_iter_{it}.md",
+                report_path=config.markdown_reports_dir / f"iteration_{it}.md",
                 metrics=report_metrics,
                 test_metrics=test_metrics,
             )
@@ -599,7 +599,7 @@ def main() -> None:
     best_iteration = load_best_iteration_snapshot_iteration(config)
     if best_iteration in iterations:
         shutil.copy2(
-            config.markdown_reports_dir / f"run_report_iter_{best_iteration}.md",
+            config.markdown_reports_dir / f"iteration_{best_iteration}.md",
             config.reports_dir / "best_iteration.md",
         )
         shutil.copy2(

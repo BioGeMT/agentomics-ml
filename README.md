@@ -97,7 +97,7 @@ outputs/<agent_id>/
     ├── best_iteration.md
     ├── best_iteration.pdf
     ├── markdown/
-    │   └── run_report_iter_N.md
+    │   └── iteration_N.md
     └── pdf/
         ├── iteration_N.pdf
         └── plots/

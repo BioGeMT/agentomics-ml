@@ -122,7 +122,7 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
     iter_dir = config.iteration_dir(iteration)
     validation_metrics = load_validation_metrics(config, iter_dir)
 
-    report_md = config.markdown_reports_dir / f"run_report_iter_{iteration}.md"
+    report_md = config.markdown_reports_dir / f"iteration_{iteration}.md"
     if not report_md.exists():
         report_md = None
 

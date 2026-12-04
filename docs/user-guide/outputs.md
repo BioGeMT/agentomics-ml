@@ -35,8 +35,8 @@ outputs/<agent_id>/
 │   ├── best_iteration.md
 │   ├── best_iteration.pdf
 │   ├── markdown/
-│   │   ├── run_report_iter_0.md
-│   │   ├── run_report_iter_1.md
+│   │   ├── iteration_0.md
+│   │   ├── iteration_1.md
 │   │   └── ...
 │   └── pdf/
 │       ├── iteration_0.pdf
@@ -114,7 +114,7 @@ selected iteration's reports and provide stable paths to the final result.
 
 ### Iteration Reports
 
-`reports/markdown/run_report_iter_N.md` - Summary of each iteration:
+`reports/markdown/iteration_N.md` - Summary of each iteration:
 
 - Data exploration findings
 - Model architecture chosen
