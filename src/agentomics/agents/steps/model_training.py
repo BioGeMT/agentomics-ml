@@ -13,7 +13,7 @@ from pydantic_ai import ModelRetry, RunContext
 import agentomics.agents.injectables.training_reporter as _training_reporter_module
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
 from agentomics.agents.steps.data_split import DataSplitStep
-from agentomics.agents.steps.model_architecture import Architecture
+from agentomics.agents.steps.model_architecture import ARCHITECTURE_NOTATION, Architecture
 from agentomics.datasets.data_contract import SUPPLEMENTARY_DIR_NAME
 from agentomics.runtime.read_write_utils import does_file_contain_iteration_pattern, does_file_contain_string
 from agentomics.runtime.step_outputs import require_step_output
@@ -36,7 +36,7 @@ class ModelTrainingOutput(AgenticStepOutput):
         description="Short summary of the training implementation. Don't include any metrics in this summary."
     )
     trained_architecture: Architecture = Field(
-        description="Architecture you actually trained, which may differ from the plan, with at most four nested compositions. Use a family for single models, including random_forest, and 'other' for unlisted families.",
+        description=f"Architecture you actually trained, which may differ from the plan. {ARCHITECTURE_NOTATION}",
     )
     unresolved_issues: str | None = Field(
         description=(

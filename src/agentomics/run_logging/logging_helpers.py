@@ -106,8 +106,8 @@ def log_architecture_table(config: Config, iteration: int) -> None:
         state = load_iteration_state(iteration_dir)
         rows.append([
             archived_iteration,
-            str(planned.architecture) if planned is not None else None,
-            str(trained.trained_architecture) if trained is not None else None,
+            planned.architecture if planned is not None else None,
+            trained.trained_architecture if trained is not None else None,
             f"failed at {state['failed_step']}" if "failed_step" in state else state["status"],
         ])
     columns = ["iteration", "planned_architecture", "trained_architecture", "iteration_status"]

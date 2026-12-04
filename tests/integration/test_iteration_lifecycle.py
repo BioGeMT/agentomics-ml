@@ -89,7 +89,7 @@ def test_architecture_table_retains_successful_and_failed_archived_iterations(in
     prepare_iteration_workspace(config, iteration=0)
     save_step_output(config.current_iteration_dir / "model_architecture", "model_architecture", {
         "architecture_description": "Average CNN and boosted tree predictions", "hyperparameters": "Small models",
-        "architecture": {"composition": "Ensemble", "members": ["cnn", "gradient_boosted_trees"]},
+        "architecture": "Ensemble(cnn, gradient_boosted_trees)",
     })
     save_step_output(config.current_iteration_dir / "model_training", "model_training", {
         "path_to_train_file": "train.py", "path_to_model_file": "training_artifacts/model.pkl",
@@ -118,7 +118,7 @@ def test_architecture_table_retains_successful_and_failed_archived_iterations(in
     assert step == 1
     assert table.columns == ["iteration", "planned_architecture", "trained_architecture", "iteration_status"]
     assert table.data == [
-        [0, "Ensemble(cnn, gradient_boosted_trees)", "cnn", "success"],
+        [0, "ensemble(cnn, gradient_boosted_trees)", "cnn", "success"],
         [1, "cnn", None, "failed at model_training"],
     ]
 
