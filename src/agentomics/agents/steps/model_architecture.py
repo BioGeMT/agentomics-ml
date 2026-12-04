@@ -2,27 +2,42 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
 
 
 ArchitectureFamily = Literal[
-    "linear", "decision_tree", "random_forest", "gradient_boosting", "svm",
+    "linear", "decision_tree", "random_forest", "gradient_boosted_trees", "svm",
     "nearest_neighbors", "naive_bayes", "gaussian_process",
     "mlp", "cnn", "rnn", "transformer", "state_space", "gnn", "other",
 ]
+MAX_ARCHITECTURE_DEPTH = 4
 
 
-class ArchitectureCategories(BaseModel):
-    families: list[ArchitectureFamily] = Field(
-        min_length=1,
-        description="Families of every model in the predictor, including all ensemble members. Use 'other' for unlisted families.",
+class ArchitectureComposition(BaseModel):
+    composition: Literal["Ensemble", "Hybrid"] = Field(
+        description="Ensemble combines predictions of separately trained models; Hybrid combines architectures within one model.",
     )
-    is_ensemble: bool = Field(description="Whether predictions combine several separately trained models.")
+    members: list[ArchitectureFamily | ArchitectureComposition] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def _limit_depth(self) -> ArchitectureComposition:
+        if self._depth() > MAX_ARCHITECTURE_DEPTH:
+            raise ValueError(f"Nest at most {MAX_ARCHITECTURE_DEPTH} compositions")
+        return self
+
+    def _depth(self) -> int:
+        return 1 + max((member._depth() for member in self.members if isinstance(member, ArchitectureComposition)), default=0)
+
+    def __str__(self) -> str:
+        return f"{self.composition}({', '.join(map(str, self.members))})"
+
+
+Architecture = ArchitectureFamily | ArchitectureComposition
 
 
 class ModelArchitectureOutput(AgenticStepOutput):
-    architecture: str = Field(
+    architecture_description: str = Field(
         description="""
         The machine learning model type and architecture for your task.
         """
@@ -32,7 +47,9 @@ class ModelArchitectureOutput(AgenticStepOutput):
         The hyperparameters you have chosen for your model.
         """
     )
-    categories: ArchitectureCategories = Field(description="Categories of the planned predictor.")
+    architecture: Architecture = Field(
+        description="Planned architecture, with at most four nested compositions. Use a family for single models, including random_forest, and 'other' for unlisted families.",
+    )
 
 class ModelArchitectureStep(AgentomicsAgenticStep):
     step_id = "model_architecture"

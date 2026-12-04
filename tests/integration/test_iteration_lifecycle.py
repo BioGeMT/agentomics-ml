@@ -88,21 +88,21 @@ def test_architecture_table_retains_successful_and_failed_archived_iterations(in
     config = initialized_run_config
     prepare_iteration_workspace(config, iteration=0)
     save_step_output(config.current_iteration_dir / "model_architecture", "model_architecture", {
-        "architecture": "Random forest", "hyperparameters": "100 trees",
-        "categories": {"families": ["random_forest"], "is_ensemble": False},
+        "architecture_description": "Average CNN and boosted tree predictions", "hyperparameters": "Small models",
+        "architecture": {"composition": "Ensemble", "members": ["cnn", "gradient_boosted_trees"]},
     })
     save_step_output(config.current_iteration_dir / "model_training", "model_training", {
         "path_to_train_file": "train.py", "path_to_model_file": "training_artifacts/model.pkl",
-        "path_to_artifacts_dir": "training_artifacts", "training_summary": "Used a linear fallback",
+        "path_to_artifacts_dir": "training_artifacts", "training_summary": "Trained only the CNN",
         "unresolved_issues": None,
-        "trained_categories": {"families": ["linear"], "is_ensemble": False},
+        "trained_architecture": "cnn",
     })
     update_current_iteration_state(config, ended_at=110.0, status="success")
     archive_current_iteration(config, 0)
 
     prepare_iteration_workspace(config, iteration=1)
     save_step_output(config.current_iteration_dir / "model_architecture", "model_architecture", {
-        "architecture": "Older CNN plan", "hyperparameters": "3 layers",
+        "architecture_description": "CNN", "hyperparameters": "3 layers", "architecture": "cnn",
     })
     update_current_iteration_state(config, ended_at=120.0, status="failed", failed_step="model_training")
     archive_current_iteration(config, 1)
@@ -116,10 +116,10 @@ def test_architecture_table_retains_successful_and_failed_archived_iterations(in
     payload, step = logged[0]
     table = payload["architectures"]
     assert step == 1
-    assert table.columns == ["iteration", "planned", "trained", "ensemble", "architecture", "hyperparameters", "outcome"]
+    assert table.columns == ["iteration", "planned_architecture", "trained_architecture", "iteration_status"]
     assert table.data == [
-        [0, "random_forest", "linear", False, "Random forest", "100 trees", "success"],
-        [1, "", "", None, "Older CNN plan", "3 layers", "failed at model_training"],
+        [0, "Ensemble(cnn, gradient_boosted_trees)", "cnn", "success"],
+        [1, "cnn", None, "failed at model_training"],
     ]
 
 

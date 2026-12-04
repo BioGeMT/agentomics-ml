@@ -101,24 +101,17 @@ def log_architecture_table(config: Config, iteration: int) -> None:
     rows = []
     for archived_iteration in get_archived_iterations(config):
         iteration_dir = config.iteration_dir(archived_iteration)
-        planned = _step_payload(config, "model_architecture", iteration_dir)
-        trained = _step_payload(config, "model_training", iteration_dir).get("trained_categories", {})
+        planned = load_step_output(config, "model_architecture", iteration_dir)
+        trained = load_step_output(config, "model_training", iteration_dir)
         state = load_iteration_state(iteration_dir)
         rows.append([
             archived_iteration,
-            ", ".join(planned.get("categories", {}).get("families", [])),
-            ", ".join(trained.get("families", [])),
-            trained.get("is_ensemble"),
-            planned.get("architecture"),
-            planned.get("hyperparameters"),
+            str(planned.architecture) if planned is not None else None,
+            str(trained.trained_architecture) if trained is not None else None,
             f"failed at {state['failed_step']}" if "failed_step" in state else state["status"],
         ])
-    columns = ["iteration", "planned", "trained", "ensemble", "architecture", "hyperparameters", "outcome"]
+    columns = ["iteration", "planned_architecture", "trained_architecture", "iteration_status"]
     wandb.log({"architectures": wandb.Table(columns=columns, data=rows)}, step=iteration)
-
-def _step_payload(config: Config, step_id: str, iteration_dir: Path) -> dict:
-    output = load_step_output(config, step_id, iteration_dir)
-    return output.model_dump() if hasattr(output, "model_dump") else output or {}
 
 def log_split_is_allowed(iteration, is_allowed):
     if not is_wandb_active():

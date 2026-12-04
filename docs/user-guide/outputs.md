@@ -143,6 +143,8 @@ If W&B is configured, you'll also find:
 - Metric plots and comparisons
 - Artifact versioning
 
+The `architectures` table records each iteration's planned architecture, training-reported architecture, and status.
+
 See [Environment Variables](../configuration/environment.md) for W&B setup.
 
 ## Reproducing Results

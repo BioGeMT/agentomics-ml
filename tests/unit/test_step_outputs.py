@@ -1,9 +1,23 @@
 import json
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
+from agentomics.agents.steps.model_architecture import Architecture
 from agentomics.runtime.step_outputs import load_step_output, save_step_output
 from agentomics.utils.config import Config
+
+
+def test_architecture_accepts_four_nested_compositions_and_rejects_five():
+    architecture = "cnn"
+    for _ in range(4):
+        architecture = {"composition": "Hybrid", "members": ["mlp", architecture]}
+
+    adapter = TypeAdapter(Architecture)
+    assert str(adapter.validate_python(architecture)) == "Hybrid(mlp, Hybrid(mlp, Hybrid(mlp, Hybrid(mlp, cnn))))"
+
+    with pytest.raises(ValidationError, match="Nest at most 4 compositions"):
+        adapter.validate_python({"composition": "Ensemble", "members": ["linear", architecture]})
 
 
 def test_save_step_output_creates_missing_step_directory(config_factory):
