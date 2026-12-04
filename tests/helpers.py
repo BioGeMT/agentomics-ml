@@ -12,7 +12,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
-from pydantic_ai.usage import RunUsage
+from pydantic_ai.usage import RequestUsage, RunUsage
 
 from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
 from agentomics.runtime.filesystem import ByteBudget
@@ -70,7 +70,9 @@ def create_runtime_step(
     )
 
 
-def create_response_calling_output_tool(agent_info: AgentInfo, output: BaseModel) -> ModelResponse:
+def create_response_calling_output_tool(
+    agent_info: AgentInfo, output: BaseModel, usage: RequestUsage | None = None
+) -> ModelResponse:
     """Create a model response that calls the agent's sole structured-output tool."""
     assert len(agent_info.output_tools) == 1
     return ModelResponse(
@@ -79,14 +81,15 @@ def create_response_calling_output_tool(agent_info: AgentInfo, output: BaseModel
                 tool_name=agent_info.output_tools[0].name,
                 args=output.model_dump(),
             )
-        ]
+        ],
+        usage=usage or RequestUsage(),
     )
 
 
-def create_model_calling_output_tool(output: BaseModel) -> FunctionModel:
+def create_model_calling_output_tool(output: BaseModel, usage: RequestUsage | None = None) -> FunctionModel:
     """Create a local model that calls the agent's sole structured-output tool."""
     def respond(_messages, agent_info):
-        return create_response_calling_output_tool(agent_info, output)
+        return create_response_calling_output_tool(agent_info, output, usage)
 
     return FunctionModel(respond)
 

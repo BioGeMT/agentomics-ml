@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, UserPromptPart
@@ -70,6 +71,7 @@ async def update_iterations_lessons(
     iteration: int,
     step_id: str,
     messages: list[ModelMessage],
+    trace_path: Path,
     error: StepFailed | None = None,
 ) -> None:
     try:
@@ -78,6 +80,7 @@ async def update_iterations_lessons(
             user_prompt=_build_user_prompt(config, iteration, step_id, error),
             max_steps=ITERATIONS_LESSONS_AGENT_MAX_REQUESTS,
             message_history=_quote_system_prompts(messages),
+            trace_path=trace_path,
             verbose=False,
         )
     except Exception:
