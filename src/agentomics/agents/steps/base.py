@@ -34,7 +34,7 @@ from agentomics.runtime.read_write_utils import (
 from agentomics.runtime.step_outputs import load_step_outputs, save_step_output
 from agentomics.utils.config import Config
 from agentomics.utils.exceptions import AgentRunFailed, StepFailed
-from agentomics.utils.providers.provider import Provider, model_settings_for_model
+from agentomics.utils.providers.provider import Provider
 
 
 _console = Console()
@@ -400,7 +400,7 @@ class AgentomicsAgenticStep(AgentomicsStep, AgenticStepMixin):
         return await self.run_agent_step(
             user_prompt=self.build_user_prompt(),
             model=self.model,
-            model_settings=model_settings_for_model(self.model, self.config.temperature),
+            model_settings=ModelSettings(temperature=self.config.temperature),
             max_steps=self.config.max_steps,
             max_validation_retries=self.config.max_validation_retries,
             max_tool_retries=self.config.max_tool_retries,

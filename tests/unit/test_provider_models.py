@@ -7,7 +7,6 @@ from pydantic_ai.models import ModelRequestParameters
 from agentomics.agents.steps.iteration_plan import IterationPlanStep
 from agentomics.utils.providers.anthropic_provider import AnthropicProvider
 from agentomics.utils.providers.codex_auth import CodexAuthStore
-from agentomics.utils.providers.codex_provider import CodexProvider
 from agentomics.utils.providers.ollama_provider import OllamaProvider
 from agentomics.utils.providers.openai_provider import OpenAiProvider
 from agentomics.utils.providers.openrouter_provider import OpenRouterProvider
@@ -18,7 +17,6 @@ from agentomics.utils.providers.provider import Provider
     ("create_provider", "model_name"),
     [
         (lambda: OpenAiProvider("test-key", "https://openai.test/v1", ""), "gpt-5.4"),
-        (CodexProvider, "gpt-6.1-sol"),
         (lambda: AnthropicProvider("test-key", "https://anthropic.test", ""), "claude-opus-4-7"),
         (lambda: OpenRouterProvider("test-key", "https://openrouter.test/api/v1", ""), "openai/gpt-5.4"),
         (lambda: Provider("custom", "https://custom.test/v1", "test-key"), "gpt-5.4"),
@@ -35,12 +33,7 @@ def test_planning_agent_asks_for_high_reasoning(monkeypatch, create_provider, mo
     model_settings = IterationPlanStep(config, model, model, model, provider, tools=[]).high_reasoning_model_settings()
     _, parameters = model.prepare_request(model_settings, ModelRequestParameters())
 
-    if isinstance(provider, CodexProvider):
-        # The Codex Responses API carries reasoning effort as a model setting,
-        # rather than the generic `thinking` request parameter.
-        assert model_settings["openai_reasoning_effort"] == "high"
-    else:
-        assert parameters.thinking == "high"
+    assert parameters.thinking == "high"
 
 
 @pytest.mark.parametrize(

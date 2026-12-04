@@ -6,7 +6,6 @@ import sys
 import httpx2
 import requests
 
-from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
@@ -16,15 +15,6 @@ from rich.panel import Panel
 
 from agentomics.utils.config import Config
 from agentomics.utils.user_input import get_user_input_for_int
-
-
-def model_settings_for_model(model: Model, temperature: float) -> ModelSettings:
-    """Build temperature settings only when the selected model supports them."""
-    profile = getattr(model, "profile", {}) or {}
-    unsupported = profile.get("openai_unsupported_model_settings", ())
-    if "temperature" in unsupported:
-        return ModelSettings()
-    return ModelSettings(temperature=temperature)
 
 
 class Provider():
@@ -128,9 +118,6 @@ class Provider():
     
     def get_high_reasoning_model_settings(self, kwargs) -> ModelSettings:
         return ModelSettings(thinking="high", **kwargs)
-
-    def get_model_settings(self, config: Config) -> ModelSettings:
-        return ModelSettings(temperature=config.temperature)
 
     @staticmethod
     def get_provider_config(provider_name: str) -> Dict:

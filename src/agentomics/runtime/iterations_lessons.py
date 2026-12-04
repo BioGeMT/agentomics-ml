@@ -6,10 +6,10 @@ from pathlib import Path
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, UserPromptPart
 from pydantic_ai.models import Model
+from pydantic_ai.settings import ModelSettings
 
 from agentomics.agents.agent_utils import run_agent
 from agentomics.utils.config import Config
-from agentomics.utils.providers.provider import model_settings_for_model
 from agentomics.utils.exceptions import StepFailed
 
 ITERATIONS_LESSONS_AGENT_MAX_REQUESTS = 5
@@ -127,7 +127,7 @@ def _create_iterations_lessons_agent(config: Config, model: Model) -> Agent[None
         model=model,
         # instructions instead of system_prompt: pydantic-ai drops system_prompt when message_history is passed
         instructions=ITERATIONS_LESSONS_INSTRUCTIONS,
-        model_settings=model_settings_for_model(model, config.temperature),
+        model_settings=ModelSettings(temperature=config.temperature),
         output_type=str,
         retries=config.max_validation_retries,
     )
