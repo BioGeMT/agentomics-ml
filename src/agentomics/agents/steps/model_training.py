@@ -152,7 +152,7 @@ class ModelTrainingStep(AgentomicsAgenticStep):
         {split_layout}
         The train script should take the following parameters
         --train-data (path to the training split folder.)
-        --validation-data (path to the validation split folder. Accept this argument even if training does not use it.)
+        --validation-data (path to the validation split folder, which can be used for early stopping. Accept this argument even if training does not use it.)
         --artifacts-dir (path to a directory that will be populated by the training script with artifacts needed to use the trained model for predictions (e.g. produced model weights, produced tokenizers, ...). This directory should contain only final inference artifacts and must not contain training caches, full train/validation tensors, downloaded package caches, or other regenerable intermediate files. This directory should not contain any other external sources like imported scripts, conda packages, foundation models, etc..)
         The script must not accept any other parameters.
 
