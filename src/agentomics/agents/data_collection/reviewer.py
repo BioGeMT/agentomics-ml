@@ -2,25 +2,23 @@ from __future__ import annotations
 
 import json
 
-from pydantic import BaseModel, Field, model_validator
-from pydantic_ai import Agent
+from pydantic import Field
 from pydantic_ai.models import Model
-from pydantic_ai.settings import ModelSettings
 
-from agentomics.agents.agent_utils import run_agent
+from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
 from agentomics.agents.data_collection.spec import DataCollectionSpec
+from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.runtime.collected_data_directory import (
     append_data_collection_review,
     dump_manifest,
     get_manifest_size_bytes,
     load_manifest,
-    get_timestamped_trace_path,
 )
 from agentomics.utils.data_module_config import DataModuleConfig
 
 
-class DataCollectionReview(BaseModel):
+class DataCollectionReview(DataModuleReview):
     accepted: bool = Field(description="Whether the files fit the spec and no data were missed")
     issues: list[str] = Field(
         default=[],
@@ -30,22 +28,18 @@ class DataCollectionReview(BaseModel):
         ),
     )
 
-    @model_validator(mode="after")
-    def _check_issues(self) -> DataCollectionReview:
-        if not self.accepted and not self.issues:
-            raise ValueError("a review that does not accept the files lists at least one issue")
-        return self
-
 
 async def review_collected_data(
     config: DataModuleConfig, spec: DataCollectionSpec, reviewer_model: Model, summary: str,
 ) -> DataCollectionReview:
-    _, review = await run_agent(
-        agent=_create_reviewer_agent(config, reviewer_model),
+    review = await run_data_module_review(
+        config=config,
+        reviewer_model=reviewer_model,
+        review_type=DataCollectionReview,
+        system_prompt=_get_reviewer_system_prompt(config),
         user_prompt=_get_reviewer_prompt(config, spec, summary),
-        max_steps=config.max_steps,
-        message_history=None,
-        trace_path=get_timestamped_trace_path(config, "review"),
+        capabilities=create_data_collection_capabilities(config),
+        trace_path=get_timestamped_trace_path(config.collection_traces_dir, "review"),
     )
     append_data_collection_review(config, review)
     return review
@@ -79,14 +73,3 @@ def _get_reviewer_prompt(config: DataModuleConfig, spec: DataCollectionSpec, sum
         f"Bytes used and size limit:\n{json.dumps(byte_counts)}",
         f"Summary:\n{summary}",
     ])
-
-
-def _create_reviewer_agent(config: DataModuleConfig, model: Model) -> Agent[None, DataCollectionReview]:
-    return Agent(
-        model=model,
-        system_prompt=_get_reviewer_system_prompt(config),
-        capabilities=create_data_collection_capabilities(config),
-        model_settings=ModelSettings(temperature=config.temperature),
-        output_type=DataCollectionReview,
-        retries={"output": config.max_validation_retries, "tools": config.max_tool_retries},
-    )

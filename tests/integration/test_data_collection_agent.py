@@ -66,7 +66,7 @@ def _create_download_response(download_file_tool, *filenames: str) -> ModelRespo
 
 
 def _load_review_verdicts(config) -> list[bool]:
-    return [json.loads(line)["accepted"] for line in config.reviews_path.read_text(encoding="utf-8").splitlines()]
+    return [json.loads(line)["accepted"] for line in config.collection_reviews_path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_collection_keeps_the_downloads_and_ends_when_a_review_accepts(initialized_data_module_config, download_file_tool, monkeypatch):
@@ -107,7 +107,7 @@ def test_each_collection_and_each_review_writes_a_trace_in_the_order_they_ran(in
     # The second attempt reuses the collected-data folder.
     asyncio.run(DataCollectionStep(initialized_data_module_config, SPEC, _create_collector_model([]), _create_reviewer_model([True])).run())
 
-    traces = sorted(initialized_data_module_config.traces_dir.iterdir())
+    traces = sorted(initialized_data_module_config.collection_traces_dir.iterdir())
     agent_names = [path.stem.split("_", 1)[1] for path in traces]
     assert agent_names == ["collection", *["review"] * review_count, "collection", "review"]
     assert all(path.stat().st_size > 0 for path in traces)
@@ -140,7 +140,7 @@ def test_summary_without_downloaded_files_is_not_reviewed(initialized_data_modul
     with pytest.raises(StepFailed):
         asyncio.run(DataCollectionStep(initialized_data_module_config, SPEC, _create_collector_model([]), _create_reviewer_model([])).run())
 
-    assert not initialized_data_module_config.reviews_path.exists()
+    assert not initialized_data_module_config.collection_reviews_path.exists()
 
 
 def test_collection_continues_after_page_reads_fail_in_a_row(initialized_data_module_config, download_file_tool, monkeypatch):

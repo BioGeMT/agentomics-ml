@@ -105,7 +105,7 @@ def test_fork_recreates_selected_checkpoint_environment_without_changing_source(
     )
     assert restored_descriptor.read_bytes() == checkpoint_descriptor
 
-    initialized_environment = initialize_shared_environment(target_config)
+    initialized_environment = initialize_shared_environment(target_config.shared_environment_path, Config.AGENT_USER)
 
     assert initialized_environment == target_config.shared_environment_path
     assert (initialized_environment / "conda-meta" / "history").owner() == Config.AGENT_USER
