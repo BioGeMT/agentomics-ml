@@ -82,6 +82,12 @@ def run_cli(
     expect_failure: bool = False,
 ) -> str:
     """Bound the real CLI and clean its containers, including after interruption."""
+    source_dir = Path(__file__).resolve().parents[2] / "src"
+    environment = environment | {
+        "PYTHONPATH": os.pathsep.join(
+            part for part in (str(source_dir), environment.get("PYTHONPATH", "")) if part
+        ),
+    }
     with tempfile.TemporaryFile(mode="w+") as output:
         process = subprocess.Popen(
             [sys.executable, "-m", module, *arguments],

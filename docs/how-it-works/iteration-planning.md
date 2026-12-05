@@ -140,7 +140,7 @@ The iteration-planning step uses `--iteration-plan-model` when provided. If it i
 Iteration-plan guidance is included in iteration reports:
 
 ```
-reports/markdown/run_report_iter_N.md
+reports/markdown/iteration_N.md
 ```
 
 Each report shows:

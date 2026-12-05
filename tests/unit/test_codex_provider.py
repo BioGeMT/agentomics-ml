@@ -4,6 +4,7 @@ import json
 import time
 from pathlib import Path
 
+from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_codex import OpenAICodexCredentials
 
@@ -153,6 +154,7 @@ def test_codex_model_uses_native_codex_provider(tmp_path: Path, monkeypatch):
 
     model = CodexProvider("").create_model("gpt-6-sol", use_proxy=False, llm_response_timeout=30)
 
+    assert isinstance(model, OpenAICodexModel)
     assert isinstance(model, OpenAIResponsesModel)
     assert model.system == "openai-codex"
     assert "temperature" in model.profile["openai_unsupported_model_settings"]

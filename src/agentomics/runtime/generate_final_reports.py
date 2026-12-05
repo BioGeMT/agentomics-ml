@@ -15,12 +15,19 @@ import pandas as pd
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
 from agentomics.runtime.step_outputs import load_step_output
 from agentomics.runtime.plots_helpers import render_plots
+from agentomics.runtime.all_iterations_summary import write_all_iterations_summary
+from agentomics.runtime.report_styles import (
+    build_styles,
+    escape_report_text as _esc,
+    format_metric as _fmt_metric,
+    pdf_color,
+    run_meta_flowables,
+)
 from agentomics.utils.config import Config
 from agentomics.utils.ml_tasks import get_task
 from agentomics.runtime.iteration_reports import write_iteration_report
 from agentomics.runtime.read_write_utils import get_archived_iterations, load_best_iteration_snapshot_iteration, load_config_from_run_dir_and_reroot
 
-from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.platypus import (
@@ -32,7 +39,6 @@ from reportlab.platypus import (
     PageBreak,
     Image as RLImage,
 )
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 from agentomics.datasets.data_contract import LABELS_FILE_NAME, TRAIN_SPLIT, VALIDATION_SPLIT
 
@@ -69,92 +75,6 @@ class IterationInputs:
 class Step:
     title: str
     body: str
-
-# Styles
-def build_styles():
-    styles = getSampleStyleSheet()
-    styles.add(
-        ParagraphStyle(
-            name="H1",
-            parent=styles["Heading1"],
-            fontName="Helvetica-Bold",
-            fontSize=18,
-            textColor=colors.black,
-            spaceAfter=12,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="H2",
-            parent=styles["Heading2"],
-            fontName="Helvetica-Bold",
-            fontSize=13,
-            textColor=colors.black,
-            spaceBefore=12,
-            spaceAfter=6,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="Body",
-            parent=styles["BodyText"],
-            fontName="Helvetica",
-            fontSize=10,
-            leading=14,
-            textColor=colors.black,
-            spaceAfter=6,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="Muted",
-            parent=styles["BodyText"],
-            fontName="Helvetica",
-            fontSize=9.5,
-            leading=12,
-            textColor=colors.Color(0.25, 0.25, 0.25),
-            spaceAfter=6,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="Quote",
-            parent=styles["BodyText"],
-            fontName="Helvetica-Oblique",
-            fontSize=9.8,
-            leading=13,
-            textColor=colors.Color(0.15, 0.15, 0.15),
-            leftIndent=14,
-            spaceBefore=4,
-            spaceAfter=8,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="MiniHeader",
-            parent=styles["Body"],
-            fontName="Helvetica-Bold",
-            fontSize=10.5,
-            textColor=colors.black,
-            spaceBefore=8,
-            spaceAfter=4,
-        )
-    )
-    styles.add(
-        ParagraphStyle(
-            name="CodeBlock",
-            parent=styles["BodyText"],
-            fontName="Courier",
-            fontSize=9,
-            leading=11,
-            textColor=colors.black,
-            backColor=colors.Color(0.96, 0.96, 0.96),
-            borderPadding=6,
-            spaceBefore=4,
-            spaceAfter=8,
-        )
-    )
-    return styles
 
 # IO helpers
 def ensure_dir(p: Path) -> None:
@@ -232,7 +152,7 @@ def gather_iteration_inputs(
     iter_dir = config.iteration_dir(iteration)
     validation_metrics = load_validation_metrics(config, iter_dir)
 
-    report_md = config.markdown_reports_dir / f"run_report_iter_{iteration}.md"
+    report_md = config.markdown_reports_dir / f"iteration_{iteration}.md"
     if not report_md.exists():
         report_md = None
 
@@ -370,9 +290,6 @@ def prettify_step_title(t: str) -> str:
     return t[:1].upper() + t[1:] if t else t
 
 # Rendering helpers
-def _esc(s: str) -> str:
-    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-
 def plots_compare_splits_page_flowables(
     iteration: int,
     plot_groups: Dict[str, Dict[str, Path]],
@@ -440,8 +357,8 @@ def plots_compare_splits_page_flowables(
     tbl.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, 0), 10),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
+        ("BACKGROUND", (0, 0), (-1, 0), pdf_color("pale_blue")),
+        ("GRID", (0, 0), (-1, -1), 0.25, pdf_color("grid")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
@@ -451,35 +368,6 @@ def plots_compare_splits_page_flowables(
 
     flows.append(tbl)
     return flows
-
-def run_meta_flowables(meta: RunMeta):
-    rows = [
-        ("Agent ID", meta.agent_id),
-        ("Model", meta.model_name),
-        ("Dataset", meta.dataset),
-        ("Task", meta.task_type),
-        ("Optimized Metric", meta.val_metric or "—"),
-        ("Split Allowed Iterations", meta.split_allowed_iterations if meta.split_allowed_iterations is not None else "—"),
-        ("Exploration Iterations", meta.exploration_iterations if meta.exploration_iterations is not None else "—"),
-    ]
-    data = [[k, str(v)] for k, v in rows]
-
-    table = Table(data, colWidths=[5 * cm, 10 * cm], hAlign="LEFT")
-    table.setStyle(
-        TableStyle(
-            [
-                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 9),
-                ("BACKGROUND", (0, 0), (-1, -1), colors.whitesmoke),
-                ("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ]
-        )
-    )
-    return table
 
 def step_body_to_flowables(text: str, styles):
     flows = []
@@ -522,15 +410,6 @@ def step_body_to_flowables(text: str, styles):
     flush_paragraph()
     return flows
 
-def _fmt_metric(v) -> str:
-    if v is None:
-        return "—"
-    if isinstance(v, (int, float)):
-        if abs(v) >= 1e6 or (abs(v) > 0 and abs(v) < 1e-3):
-            return f"{v:.3g}"
-        return f"{v:.6g}"
-    return str(v)
-
 def metrics_table_flowable(metrics_by_split, split_order, val_metric, styles):
     present = [s for s in split_order if metrics_by_split.get(s)]
     keys = sorted({k for s in present for k in metrics_by_split[s].keys()})
@@ -553,13 +432,13 @@ def metrics_table_flowable(metrics_by_split, split_order, val_metric, styles):
     tbl = Table(data, hAlign="LEFT")
     ts = TableStyle(
         [
-            ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.black),
+            ("BACKGROUND", (0, 0), (-1, 0), pdf_color("pale_blue")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), pdf_color("navy")),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
             ("FONTSIZE", (0, 0), (-1, 0), 9),
             ("FONTSIZE", (0, 1), (-1, -1), 9),
-            ("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.Color(0.97, 0.97, 0.97)]),
+            ("GRID", (0, 0), (-1, -1), 0.25, pdf_color("grid")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [pdf_color("white"), pdf_color("pale_gray")]),
             ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
         ]
     )
@@ -571,7 +450,7 @@ def metrics_table_flowable(metrics_by_split, split_order, val_metric, styles):
                     "BACKGROUND",
                     (0, row_index),
                     (-1, row_index),
-                    colors.Color(1.0, 0.98, 0.90),
+                    pdf_color("pale_gold"),
                 )
     elif val_metric and val_metric in keys:
         row_index = 1 + keys.index(val_metric)
@@ -579,7 +458,7 @@ def metrics_table_flowable(metrics_by_split, split_order, val_metric, styles):
             "BACKGROUND",
             (0, row_index),
             (-1, row_index),
-            colors.Color(1.0, 0.98, 0.90),
+            pdf_color("pale_gold"),
         )
 
     tbl.setStyle(ts)
@@ -639,9 +518,9 @@ def write_iteration_pdf(
 
     def on_page(c, d):
         c.setFont("Helvetica", 8)
-        c.setFillColor(colors.grey)
+        c.setFillColor(pdf_color("slate"))
         c.drawRightString(A4[0] - 1.6 * cm, 1.0 * cm, f"Page {d.page}")
-        c.setFillColor(colors.black)
+        c.setFillColor(pdf_color("navy"))
 
     doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
 
@@ -685,7 +564,7 @@ def main() -> None:
                 config,
                 iteration=it,
                 iteration_dir=config.iteration_dir(it),
-                report_path=config.markdown_reports_dir / f"run_report_iter_{it}.md",
+                report_path=config.markdown_reports_dir / f"iteration_{it}.md",
                 metrics=report_metrics,
                 test_metrics=test_metrics,
             )
@@ -720,13 +599,14 @@ def main() -> None:
     best_iteration = load_best_iteration_snapshot_iteration(config)
     if best_iteration in iterations:
         shutil.copy2(
-            config.markdown_reports_dir / f"run_report_iter_{best_iteration}.md",
+            config.markdown_reports_dir / f"iteration_{best_iteration}.md",
             config.reports_dir / "best_iteration.md",
         )
         shutil.copy2(
             config.pdf_reports_dir / f"iteration_{best_iteration}.pdf",
             config.reports_dir / "best_iteration.pdf",
         )
+    write_all_iterations_summary(config, run_meta, iterations, best_iteration)
 
 if __name__ == "__main__":
     main()

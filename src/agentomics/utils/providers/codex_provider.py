@@ -4,8 +4,9 @@ import json
 from typing import Dict, List, Optional
 
 import httpx2
-from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
+from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from rich.panel import Panel
 
 from agentomics.utils.user_input import get_user_input_for_int
@@ -108,7 +109,7 @@ class CodexProvider(Provider):
 
         return None
 
-    def create_model(self, model_name: str, use_proxy: bool, llm_response_timeout: int) -> OpenAIResponsesModel:
+    def create_model(self, model_name: str, use_proxy: bool, llm_response_timeout: int) -> OpenAICodexModel:
         # Fail early with a clear message instead of deferring until the first request.
         self.auth_store.get_account_id()
 
@@ -117,10 +118,17 @@ class CodexProvider(Provider):
             proxy=proxy_url if use_proxy else None,
             timeout=llm_response_timeout,
         )
-        return OpenAIResponsesModel(
+        return OpenAICodexModel(
             model_name=model_name,
             provider=OpenAICodexProvider(
                 credential_source=self.auth_store,
                 http_client=async_http_client,
             ),
+        )
+
+    def get_high_reasoning_model_settings(self, kwargs) -> OpenAIResponsesModelSettings:
+        # OpenAICodexModel drops unsupported sampling parameters according to its model profile.
+        return OpenAIResponsesModelSettings(
+            openai_reasoning_effort="high",
+            **kwargs,
         )
