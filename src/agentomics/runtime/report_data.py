@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -10,7 +10,6 @@ import pandas as pd
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
 from agentomics.datasets.data_contract import (
     LABELS_FILE_NAME,
-    NUMERIC_LABEL_COLUMN_NAME,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
 )
@@ -22,8 +21,7 @@ from agentomics.utils.config import Config
 @dataclass(frozen=True)
 class DatasetMeta:
     task_type: str
-    numeric_label_col: str
-    label_to_scalar: Optional[Dict[str, int]] = None
+    task_metadata: Dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -97,13 +95,9 @@ def load_run_meta(config: Config) -> RunMeta:
 
 
 def load_dataset_meta_from_config(config: Config) -> DatasetMeta:
-    label_to_scalar = config.task_metadata.get("label_to_scalar")
-    if str(config.task_type).casefold() == "classification" and not label_to_scalar:
-        raise SystemExit("Classification run config must include non-empty 'label_to_scalar'")
     return DatasetMeta(
         task_type=config.task_type,
-        numeric_label_col=NUMERIC_LABEL_COLUMN_NAME,
-        label_to_scalar=label_to_scalar,
+        task_metadata=config.task_metadata,
     )
 
 
