@@ -60,6 +60,4 @@ packages = [
 agentomics = [
     "supplementary_catalog/README.md",
     "supplementary_catalog/foundation_models/*.md",
-    "runtime/*.mplstyle",
-    "runtime/*.yaml",
 ]

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import matplotlib.pyplot as plt
-import yaml
+from cycler import cycler
 from reportlab.lib import colors
 from reportlab.lib.units import cm
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -12,13 +10,123 @@ from reportlab.platypus import Paragraph, Table, TableStyle
 from agentomics.runtime.report_data import RunMeta
 
 
-_STYLE_DIR = Path(__file__).parent
-_STYLE_CONFIG = yaml.safe_load((_STYLE_DIR / "report_styles.yaml").read_text(encoding="utf-8"))
-REPORT_PALETTE = _STYLE_CONFIG["palette"]
+REPORT_PALETTE = {
+    "navy": "#17324D",
+    "teal": "#007F86",
+    "green": "#00876C",
+    "orange": "#E69F00",
+    "vermilion": "#D55E00",
+    "slate": "#526575",
+    "grid": "#D5DEE5",
+    "pale_blue": "#EAF1F5",
+    "pale_teal": "#DCEFEA",
+    "pale_gold": "#FFF1CC",
+    "pale_gray": "#F3F6F8",
+    "white": "#FFFFFF",
+}
+
+_PARAGRAPH_STYLES = {
+    "H1": {
+        "parent": "Heading1",
+        "fontName": "Helvetica-Bold",
+        "fontSize": 18,
+        "textColor": "navy",
+        "spaceAfter": 12,
+    },
+    "H2": {
+        "parent": "Heading2",
+        "fontName": "Helvetica-Bold",
+        "fontSize": 13,
+        "textColor": "teal",
+        "spaceBefore": 12,
+        "spaceAfter": 6,
+    },
+    "Body": {
+        "parent": "BodyText",
+        "fontName": "Helvetica",
+        "fontSize": 10,
+        "leading": 14,
+        "textColor": "slate",
+        "spaceAfter": 6,
+    },
+    "Muted": {
+        "parent": "BodyText",
+        "fontName": "Helvetica",
+        "fontSize": 9.5,
+        "leading": 12,
+        "textColor": "slate",
+        "spaceAfter": 6,
+    },
+    "Quote": {
+        "parent": "BodyText",
+        "fontName": "Helvetica-Oblique",
+        "fontSize": 9.8,
+        "leading": 13,
+        "textColor": "navy",
+        "leftIndent": 14,
+        "spaceBefore": 4,
+        "spaceAfter": 8,
+    },
+    "MiniHeader": {
+        "parent": "Body",
+        "fontName": "Helvetica-Bold",
+        "fontSize": 10.5,
+        "textColor": "teal",
+        "spaceBefore": 8,
+        "spaceAfter": 4,
+    },
+    "CodeBlock": {
+        "parent": "BodyText",
+        "fontName": "Courier",
+        "fontSize": 9,
+        "leading": 11,
+        "textColor": "navy",
+        "backColor": "pale_gray",
+        "borderPadding": 6,
+        "spaceBefore": 4,
+        "spaceAfter": 8,
+    },
+}
+
+_PLOT_STYLE = {
+    "figure.dpi": 200,
+    "savefig.dpi": 300,
+    "figure.figsize": (6.2, 4.0),
+    "font.size": 10,
+    "axes.titlesize": 12,
+    "axes.labelsize": 10,
+    "xtick.labelsize": 9,
+    "ytick.labelsize": 9,
+    "legend.fontsize": 9,
+    "axes.grid": True,
+    "grid.alpha": 0.8,
+    "grid.linestyle": "-",
+    "grid.linewidth": 0.6,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.linewidth": 0.8,
+    "lines.linewidth": 1.6,
+    "lines.markersize": 4,
+    "axes.labelcolor": REPORT_PALETTE["navy"],
+    "xtick.color": REPORT_PALETTE["slate"],
+    "ytick.color": REPORT_PALETTE["slate"],
+    "text.color": REPORT_PALETTE["navy"],
+    "figure.facecolor": REPORT_PALETTE["white"],
+    "axes.facecolor": REPORT_PALETTE["white"],
+    "savefig.bbox": "tight",
+    "savefig.pad_inches": 0.08,
+}
 
 
 def apply_pub_style() -> None:
-    plt.style.use(_STYLE_DIR / "report.mplstyle")
+    style = _PLOT_STYLE | {"grid.color": REPORT_PALETTE["grid"]}
+    style["axes.prop_cycle"] = cycler(
+        color=[
+            REPORT_PALETTE[name]
+            for name in ("teal", "vermilion", "navy", "orange", "green")
+        ]
+    )
+    plt.rcParams.update(style)
 
 
 def pdf_color(name: str):
@@ -27,7 +135,7 @@ def pdf_color(name: str):
 
 def build_styles():
     styles = getSampleStyleSheet()
-    for name, definition in _STYLE_CONFIG["paragraph_styles"].items():
+    for name, definition in _PARAGRAPH_STYLES.items():
         properties = dict(definition)
         parent_name = properties.pop("parent")
         for key in ("textColor", "backColor"):
