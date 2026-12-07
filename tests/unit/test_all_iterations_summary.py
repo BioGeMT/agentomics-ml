@@ -42,8 +42,19 @@ def test_all_iteration_reports_summarize_comparable_scores_and_best_test_results
             test_labels, test_predictions = _write_evaluation_files(
                 Path(config.workspace_dir) / "test", ["test-row"]
             )
+            second_test_labels, second_test_predictions = _write_evaluation_files(
+                Path(config.workspace_dir) / "test_external", ["external-test-row"]
+            )
             splits.append(
                 SplitArtifacts("test", test_labels, test_predictions, {"ACC": 1.0})
+            )
+            splits.append(
+                SplitArtifacts(
+                    "test_external",
+                    second_test_labels,
+                    second_test_predictions,
+                    {"ACC": 0.75},
+                )
             )
         iteration_inputs[iteration] = IterationInputs(iteration, None, splits)
 
@@ -66,6 +77,12 @@ def test_all_iteration_reports_summarize_comparable_scores_and_best_test_results
         "_iteration_approach",
         lambda _config, iteration: f"approach {iteration}",
     )
+
+    metric_points = all_iterations_summary._iteration_metric_points(config, [2], 2)
+    assert metric_points[0].test_metrics == {
+        "test": {"ACC": 1.0},
+        "test_external": {"ACC": 0.75},
+    }
 
     all_iterations_summary.write_all_iterations_summary(
         config,
@@ -91,7 +108,8 @@ def test_all_iteration_reports_summarize_comparable_scores_and_best_test_results
         in summary
     )
     assert "test (n=1)" in summary
-    assert "| ACC | 1 |" in summary
+    assert "test_external (n=1)" in summary
+    assert "| ACC | 1 | 0.75 |" in summary
     assert "Train and validation metrics across iterations" in summary
     assert "pdf/plots/all_iterations_metrics.png" in summary
     assert (config.reports_dir / "all_iterations.pdf").stat().st_size > 0

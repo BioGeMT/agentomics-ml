@@ -56,7 +56,7 @@ class IterationMetricPoint:
     split_version: int | None
     train_metrics: Dict[str, float]
     validation_metrics: Dict[str, float]
-    test_metrics: Dict[str, float]
+    test_metrics: Dict[str, Dict[str, float]]
 
 
 def _iteration_approach(config: Config, iteration: int) -> str:
@@ -195,10 +195,9 @@ def _iteration_metric_points(
                 validation_metrics=split_metrics.get(VALIDATION_SPLIT, {}),
                 test_metrics=(
                     {
-                        metric_name: value
+                        split.split_name: split.metrics
                         for split in inputs.splits
                         if split.split_name.casefold().startswith("test")
-                        for metric_name, value in split.metrics.items()
                     }
                     if iteration == best_iteration
                     else {}
@@ -275,7 +274,11 @@ def _plot_iteration_metric_trends(
         {
             metric_name
             for point in points
-            for metrics in (point.train_metrics, point.validation_metrics, point.test_metrics)
+            for metrics in (
+                point.train_metrics,
+                point.validation_metrics,
+                *point.test_metrics.values(),
+            )
             for metric_name, value in metrics.items()
             if _find_metric_value({metric_name: value}, metric_name) is not None
         },
@@ -305,23 +308,33 @@ def _plot_iteration_metric_trends(
             REPORT_PALETTE["orange"],
             "Validation",
         )
-        test_x = []
-        test_y = []
-        for point in points:
-            value = _find_metric_value(point.test_metrics, metric_name)
-            if value is not None:
-                test_x.append(point.iteration)
-                test_y.append(value)
-        if test_x:
-            ax.scatter(
-                test_x,
-                test_y,
-                color=REPORT_PALETTE["vermilion"],
-                marker="D",
-                s=38,
-                zorder=4,
-                label="Test (best only)",
+        test_markers = ("D", "s", "^", "v", "P", "X")
+        test_splits = list(
+            dict.fromkeys(
+                split_name
+                for point in points
+                for split_name in point.test_metrics
             )
+        )
+        for split_index, split_name in enumerate(test_splits):
+            test_x = []
+            test_y = []
+            for point in points:
+                metrics = point.test_metrics.get(split_name, {})
+                value = _find_metric_value(metrics, metric_name)
+                if value is not None:
+                    test_x.append(point.iteration)
+                    test_y.append(value)
+            if test_x:
+                ax.scatter(
+                    test_x,
+                    test_y,
+                    color=REPORT_PALETTE["vermilion"],
+                    marker=test_markers[split_index % len(test_markers)],
+                    s=38,
+                    zorder=4,
+                    label=f"{split_name} (best only)",
+                )
         if best_iteration is not None and any(
             point.iteration == best_iteration for point in points
         ):
