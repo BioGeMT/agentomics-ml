@@ -2,6 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
+from matplotlib.axes import Axes
 
 from agentomics.runtime import all_iterations_summary
 from agentomics.runtime.report_data import IterationInputs, RunMeta, SplitArtifacts
@@ -83,6 +84,14 @@ def test_all_iteration_reports_summarize_comparable_scores_and_best_test_results
         "test": {"ACC": 1.0},
         "test_external": {"ACC": 0.75},
     }
+    test_scatter_calls = []
+    original_scatter = Axes.scatter
+
+    def capture_scatter(ax, *args, **kwargs):
+        test_scatter_calls.append((kwargs.get("label"), kwargs.get("marker")))
+        return original_scatter(ax, *args, **kwargs)
+
+    monkeypatch.setattr(Axes, "scatter", capture_scatter)
 
     all_iterations_summary.write_all_iterations_summary(
         config,
@@ -110,6 +119,11 @@ def test_all_iteration_reports_summarize_comparable_scores_and_best_test_results
     assert "test (n=1)" in summary
     assert "test_external (n=1)" in summary
     assert "| ACC | 1 | 0.75 |" in summary
+    assert {label for label, _ in test_scatter_calls} == {
+        "test (best only)",
+        "test_external (best only)",
+    }
+    assert len({marker for label, marker in test_scatter_calls if label}) == 2
     assert "Train and validation metrics across iterations" in summary
     assert "pdf/plots/all_iterations_metrics.png" in summary
     assert (config.reports_dir / "all_iterations.pdf").stat().st_size > 0
