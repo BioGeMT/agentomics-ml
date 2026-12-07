@@ -6,7 +6,6 @@ from typing import Dict, List, Optional
 import httpx2
 from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
-from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from rich.panel import Panel
 
 from agentomics.utils.user_input import get_user_input_for_int
@@ -124,11 +123,4 @@ class CodexProvider(Provider):
                 credential_source=self.auth_store,
                 http_client=async_http_client,
             ),
-        )
-
-    def get_high_reasoning_model_settings(self, kwargs) -> OpenAIResponsesModelSettings:
-        # OpenAICodexModel drops unsupported sampling parameters according to its model profile.
-        return OpenAIResponsesModelSettings(
-            openai_reasoning_effort="high",
-            **kwargs,
         )
