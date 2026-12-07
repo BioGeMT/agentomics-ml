@@ -121,13 +121,7 @@ def _execute_workflow(
     if list_mode:
         return exit_code
 
-    snapshot_metadata = (
-        workspace_directory
-        / Config.BEST_ITERATION_SNAPSHOT_DIRNAME
-        / Config.RUNTIME_INFO_DIRNAME
-        / Config.ITERATION_METADATA_FILENAME
-    )
-    run_succeeded = snapshot_metadata.is_file()
+    run_succeeded = Config.has_best_snapshot(workspace_directory)
 
     if run_succeeded:
         print("Run finished. Output files are in the mounted workspace.")

@@ -442,7 +442,7 @@ def main() -> None:
                 config,
                 iteration=it,
                 iteration_dir=config.iteration_dir(it),
-                report_path=config.markdown_reports_dir / f"iteration_{it}.md",
+                report_path=config.markdown_report_path(it),
                 metrics=report_metrics,
                 test_metrics=test_metrics,
             )
@@ -463,7 +463,7 @@ def main() -> None:
             if plots:
                 plot_groups[s.split_name] = plots
 
-        out_pdf = out_dir / f"iteration_{it}.pdf"
+        out_pdf = config.pdf_report_path(it)
         write_iteration_pdf(
             out_pdf=out_pdf,
             iteration=it,
@@ -477,11 +477,11 @@ def main() -> None:
     best_iteration = load_best_iteration_snapshot_iteration(config)
     if best_iteration in iterations:
         shutil.copy2(
-            config.markdown_reports_dir / f"iteration_{best_iteration}.md",
+            config.markdown_report_path(best_iteration),
             config.reports_dir / "best_iteration.md",
         )
         shutil.copy2(
-            config.pdf_reports_dir / f"iteration_{best_iteration}.pdf",
+            config.pdf_report_path(best_iteration),
             config.reports_dir / "best_iteration.pdf",
         )
     write_all_iterations_summary(config, run_meta, iterations, best_iteration)
