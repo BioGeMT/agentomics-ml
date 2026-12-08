@@ -80,6 +80,13 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
     log = source_workspace / "logs" / "run_logs" / "latest.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("log", encoding="utf-8")
+    # A later iteration's folder must not appear in a fork from an earlier checkpoint,
+    # even when it holds only gitignored files such as __pycache__/.
+    leftover_pycache = (
+        source_config.iteration_dir(1) / "helpers" / "__pycache__" / "training_reporter.cpython-312.pyc"
+    )
+    leftover_pycache.parent.mkdir(parents=True)
+    leftover_pycache.touch()
 
     fork_run(
         source_workspace_dir=source_workspace,
@@ -111,6 +118,7 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
     assert not (target_workspace / PREPARED_DATASETS_DIR_NAME).exists()
     assert not (target_workspace / "reports").exists()
     assert not (target_workspace / "logs").exists()
+    assert not target_config.iteration_dir(1).exists()
 
 
 @pytest.mark.parametrize(

@@ -55,9 +55,9 @@ def fork_run(
         step_id=fork_from_step,
         iteration=fork_from_iteration,
     )
-    # Remove any untracked files left by a step that crashed before its checkpoint commit.
-    # -fd removes files and directories; omitting -x preserves gitignored paths (e.g. .conda/).
-    subprocess.run(["git", "clean", "-fd"], cwd=target_workspace_dir, check=True, text=True, capture_output=True)
+    # Remove untracked and gitignored files so the workspace matches the checkpoint commit,
+    # e.g. later iterations' __pycache__/ folders or a crashed step's uncommitted files.
+    subprocess.run(["git", "clean", "-fdx"], cwd=target_workspace_dir, check=True, text=True, capture_output=True)
 
     # 3. Fix absolute paths in stored step outputs that still point at the source workspace.
     replace_string_in_tree_files(target_workspace_dir, str(source_workspace_dir), str(target_workspace_dir), skip_dirs={".conda", ".git"})
