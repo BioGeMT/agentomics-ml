@@ -20,7 +20,7 @@ def write_iteration_report(
     test_metrics: dict[str, float] | None = None,
 ) -> Path:
     source_dir = iteration_dir or config.current_iteration_dir
-    target_path = report_path or config.markdown_reports_dir / f"run_report_iter_{iteration}.md"
+    target_path = report_path or config.markdown_report_path(iteration)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(
         render_iteration_report(
@@ -49,7 +49,7 @@ def write_exported_run_reports(agent_dir: Path) -> list[Path]:
                 config=config,
                 iteration=iteration,
                 iteration_dir=iteration_dir,
-                report_path=config.markdown_reports_dir / f"run_report_iter_{iteration}.md",
+                report_path=config.markdown_report_path(iteration),
                 metrics=_load_validation_metrics(config, iteration_dir),
                 test_metrics=saved_test_metrics if iteration == best_iteration else None,
             )

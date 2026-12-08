@@ -92,12 +92,21 @@ outputs/<agent_id>/
 │   │   └── splits/
 │   └── iteration_*/
 └── reports/
+    ├── all_iterations.md
+    ├── all_iterations.pdf
+    ├── best_iteration.md
+    ├── best_iteration.pdf
     ├── markdown/
+    │   └── iteration_N.md
     └── pdf/
+        ├── iteration_N.pdf
+        └── plots/
+            └── all_iterations_metrics.png
 ```
 
 Use `best_iteration_snapshot/` for inference or re-training. `run/` keeps the
-full iterative workspace, and `reports/` contains the human-readable summaries.
+full iterative workspace, and `reports/` contains an all-iteration summary and
+the detailed reports for each iteration.
 
 ## Roadmap
 Agentomics is in active development. We welcome any raised Issues and suggestions. You can also [Email Us](mailto:martinekvlastimil95@gmail.com).

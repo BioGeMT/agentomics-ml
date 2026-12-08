@@ -428,6 +428,14 @@ def main() -> int:
                     workspace_directory,
                     agent_id,
                 )
+            if Config.has_best_snapshot(workspace_directory):
+                print(f"\nRun complete. Results saved to: {workspace_directory}")
+                print(f"Reports: {workspace_directory / 'reports'}")
+                print(
+                    "To run inference, use: "
+                    f"agentomics-inference --agent-dir {workspace_directory} "
+                    "--input <input> --output <predictions.csv>"
+                )
         return exit_code
     finally:
         if _is_agent_run(arguments):

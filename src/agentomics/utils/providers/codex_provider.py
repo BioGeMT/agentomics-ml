@@ -4,7 +4,7 @@ import json
 from typing import Dict, List, Optional
 
 import httpx2
-from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
 from rich.panel import Panel
 
@@ -108,7 +108,7 @@ class CodexProvider(Provider):
 
         return None
 
-    def create_model(self, model_name: str, use_proxy: bool, llm_response_timeout: int) -> OpenAIResponsesModel:
+    def create_model(self, model_name: str, use_proxy: bool, llm_response_timeout: int) -> OpenAICodexModel:
         # Fail early with a clear message instead of deferring until the first request.
         self.auth_store.get_account_id()
 
@@ -117,7 +117,7 @@ class CodexProvider(Provider):
             proxy=proxy_url if use_proxy else None,
             timeout=llm_response_timeout,
         )
-        return OpenAIResponsesModel(
+        return OpenAICodexModel(
             model_name=model_name,
             provider=OpenAICodexProvider(
                 credential_source=self.auth_store,

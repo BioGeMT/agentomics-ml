@@ -143,6 +143,12 @@ class Config:
     def pdf_reports_dir(self) -> Path:
         return self.reports_dir / "pdf"
 
+    def markdown_report_path(self, iteration: int) -> Path:
+        return self.markdown_reports_dir / f"iteration_{iteration}.md"
+
+    def pdf_report_path(self, iteration: int) -> Path:
+        return self.pdf_reports_dir / f"iteration_{iteration}.pdf"
+
     @property
     def logs_dir(self) -> Path:
         return Path(self.workspace_dir) / "logs"
@@ -194,6 +200,19 @@ class Config:
     @property
     def best_iteration_snapshot_dir(self) -> Path:
         return Path(self.workspace_dir) / self.BEST_ITERATION_SNAPSHOT_DIRNAME
+
+    @classmethod
+    def best_snapshot_metadata_path(cls, workspace_directory: str | Path) -> Path:
+        return (
+            Path(workspace_directory)
+            / cls.BEST_ITERATION_SNAPSHOT_DIRNAME
+            / cls.RUNTIME_INFO_DIRNAME
+            / cls.ITERATION_METADATA_FILENAME
+        )
+
+    @classmethod
+    def has_best_snapshot(cls, workspace_directory: str | Path) -> bool:
+        return cls.best_snapshot_metadata_path(workspace_directory).is_file()
 
     def archived_step_dir(self, step_id: str) -> Path:
         return self.current_iteration_dir / step_id

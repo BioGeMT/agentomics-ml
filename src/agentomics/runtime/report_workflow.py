@@ -12,14 +12,9 @@ from agentomics.utils.config import Config
 
 
 def _write_outputs_readme(workspace_directory: Path, agent_id: str) -> None:
-    metadata_path = (
-        workspace_directory
-        / Config.BEST_ITERATION_SNAPSHOT_DIRNAME
-        / Config.RUNTIME_INFO_DIRNAME
-        / Config.ITERATION_METADATA_FILENAME
-    )
+    metadata_path = Config.best_snapshot_metadata_path(workspace_directory)
     best_iteration = "No best iteration found"
-    if metadata_path.is_file():
+    if Config.has_best_snapshot(workspace_directory):
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         best_iteration = str(metadata.get("iteration", best_iteration))
 
@@ -32,7 +27,9 @@ def _write_outputs_readme(workspace_directory: Path, agent_id: str) -> None:
 - Best model and code: `best_iteration_snapshot/`
 - Iteration archives: `run/iteration_N/`
 - Reports: `reports/`
-- Logs and diagnostics: `extras/`
+- All-iteration summary: `reports/all_iterations.pdf` and `reports/all_iterations.md`
+- Best-iteration detail: `reports/best_iteration.pdf` and `reports/best_iteration.md`
+- Logs and diagnostics: `logs/`
 
 ## Inference
 
