@@ -40,6 +40,8 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
         "task_metadata": {"label_to_scalar": {"negative": 0, "positive": 1}},
     }
     initialize_run(source_config, dataset_metadata)
+    source_config.wandb_run_id = "source-wandb-run"
+    save_config_to_file(source_config)
 
     descriptor = source_config.shared_dir / Config.ENVIRONMENT_DESCRIPTOR_FILENAME
     descriptor.write_text(
@@ -90,6 +92,7 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
     target_config = load_config_from_run_dir(target_workspace / Config.RUN_DIRNAME)
     assert target_config.agent_id == "target"
     assert target_config.workspace_dir == str(target_workspace)
+    assert target_config.wandb_run_id is None
     assert load_dataset_metadata(target_config) == dataset_metadata
 
     target_script = target_config.shared_dir / script.name

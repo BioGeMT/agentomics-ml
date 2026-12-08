@@ -68,6 +68,7 @@ def fork_run(
         target_config,
         agent_id=target_agent_id,
         workspace_dir=str(target_workspace_dir),
+        wandb_run_id=None,
     )
     save_config_to_file(target_config)
     ensure_environment_from_descriptor(
