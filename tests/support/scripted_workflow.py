@@ -135,8 +135,9 @@ def build_default_step_response(
         return [], {"representation": "First nucleotide, represented as a categorical feature."}
     if "architecture" in output_fields:
         return [], {
-            "architecture": "First-nucleotide majority-class classifier.",
+            "architecture_description": "First-nucleotide majority-class classifier.",
             "hyperparameters": "No tunable hyperparameters.",
+            "architecture": "other",
         }
     if "training_summary" in output_fields:
         split = _previous_step_output(messages, "mini_train_path")
@@ -163,6 +164,7 @@ def build_default_step_response(
             "path_to_model_file": str(artifacts / "model.json"),
             "path_to_artifacts_dir": str(artifacts),
             "training_summary": "Learned the majority class per first nucleotide from training labels.",
+            "trained_architecture": "other",
             "unresolved_issues": None,
         }
     if "inference_summary" in output_fields:
