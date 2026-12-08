@@ -2,7 +2,7 @@ from rich.prompt import Prompt
 from rich.console import Console
 
 
-def get_user_input_for_int(prompt_text: str, default: int = None, valid_options: list[int] = None, color: str = "white") -> int:
+def get_user_input_for_int(prompt_text: str, default: int = None, valid_options: list[int] = None, color: str = "white", min_value: int = None) -> int:
     """
     Safely prompt for input with TTY validation.
     If valid_options are not provided, any integer input is accepted.
@@ -25,5 +25,8 @@ def get_user_input_for_int(prompt_text: str, default: int = None, valid_options:
             continue
         if not choice.isdigit():
             console.print("Please enter a valid integer.", style="red")
+            continue
+        if min_value is not None and int(choice) < min_value:
+            console.print(f"Please enter a number ≥ {min_value}", style="red")
             continue
         return int(choice)
