@@ -12,7 +12,7 @@ the container. See [Installation](../getting-started/installation.md).
 | `--model <name>` | LLM model to use | Interactive selection |
 | `--provider <name>` | Provider to use when multiple providers are configured | Prompted if multiple providers are available in an interactive terminal |
 | `--dataset <name>` | Dataset name | Interactive selection |
-| `--iterations <n>` | Maximum iterations for a new run, or additional iterations for a fork | New runs default to 5. Forks use the remaining iterations from the source run's plan, if any. |
+| `--iterations <n>` | Maximum iterations for a new run, or additional iterations for a fork. Must be at least 1. | New runs default to 5. Forks use the remaining iterations from the source run's plan, if any. If none are left, `--iterations` is required. |
 | `--val-metric <metric>` | Validation metric to optimize | Task-based default (`AUROC` for classification, `MAE` for regression) |
 | `--task-type <classification\|regression>` | Task type to use while preparing the selected raw dataset | Dataset config or interactive preparation prompt |
 | `--timeout <seconds>` | Time limit for entire run | None |

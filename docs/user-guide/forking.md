@@ -26,16 +26,13 @@ a new `outputs/<agent_id>/` directory, leaving the source run untouched.
 
 ## Choosing a Checkpoint
 
-By default, the fork starts from the latest checkpoint, which can be a
-completed step or the end of an iteration. Use `--fork-from-step` and
-`--fork-from-iteration` to select an earlier checkpoint:
+By default, the fork starts from the latest checkpoint (the end of the last completed iteration). You can pick an earlier point with `--fork-from-step` and/or `--fork-from-iteration`:
 
 ```bash
 # Fork from the end of iteration 2 and run one more iteration
-agentomics-run --fork-from-run outputs/my_run --fork-from-iteration 2 \
-  --fork-from-step end --iterations 1
+agentomics-run --fork-from-run outputs/my_run --fork-from-iteration 2 --iterations 1
 
-# Continue from the data_split step in iteration 1
+# Fork from after the data_split step in iteration 1
 agentomics-run --fork-from-run outputs/my_run \
   --fork-from-iteration 1 \
   --fork-from-step data_split

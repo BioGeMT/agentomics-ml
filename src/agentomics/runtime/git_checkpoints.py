@@ -34,7 +34,7 @@ def create_and_checkout_branch_at_checkpoint(
     step_id: str | None = None,
     iteration: int | None = None,
 ) -> None:
-    commit_hash = _find_checkpoint_commit(workspace_dir, run_id, step_id, iteration)
+    commit_hash, _, _ = find_checkpoint_commit(workspace_dir, run_id, step_id, iteration)
     # The copied workspace may have files written after the last git commit (e.g. wandb
     # binary logs). Reset to HEAD so the working tree is clean before switching branches.
     subprocess.run(
@@ -46,14 +46,17 @@ def create_and_checkout_branch_at_checkpoint(
         cwd=workspace_dir, check=True, text=True, capture_output=True,
     )
 
-def _find_checkpoint_commit(
+def find_checkpoint_commit(
     workspace_dir: Path,
     run_id: str,
     step_id: str | None,
     iteration: int | None,
-) -> str:
+) -> tuple[str, int, str]:
+    """Return the hash, iteration and step ID of the selected checkpoint commit."""
+    # -c safe.directory=<path> lets this git log command read the repository even if
+    # it belongs to a different user, such as a host-owned repository read by container root.
     result = subprocess.run(
-        ["git", "log", "--format=%H %s", "--all"],
+        ["git", "-c", f"safe.directory={workspace_dir.resolve()}", "log", "--format=%H %s", "--all"],
         cwd=workspace_dir, check=True, text=True, capture_output=True,
     )
     # git log is newest-first so the first match is always the latest
@@ -76,7 +79,7 @@ def _find_checkpoint_commit(
         iter_matches = iteration is None or commit_iter == iteration
         step_matches = step_id is None or commit_step == step_id
         if iter_matches and step_matches:
-            return commit_hash
+            return commit_hash, commit_iter, commit_step
 
     raise ValueError(
         f"No checkpoint found for run={run_id!r}"

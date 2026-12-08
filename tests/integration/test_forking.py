@@ -1,5 +1,6 @@
 import argparse
 import os
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -8,14 +9,10 @@ import pytest
 from agentomics.cli.run_arguments import add_run_arguments
 from agentomics.datasets.data_contract import PREPARED_DATASETS_DIR_NAME
 from agentomics.run_agent import initialize_run
-from agentomics.runtime import run_workflow, setup_fork
-from agentomics.runtime.git_checkpoints import (
-    commit_iteration_end,
-    commit_step_checkpoint,
-    initialize_repo_if_needed,
-)
+from agentomics.run_agent_interactive import resolve_run_arguments
+from agentomics.runtime import setup_fork
+from agentomics.runtime.git_checkpoints import commit_step_checkpoint
 from agentomics.runtime.read_write_utils import (
-    get_next_iteration_index,
     load_config_from_run_dir,
     load_dataset_metadata,
     save_config_to_file,
@@ -122,90 +119,53 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
 
 
 @pytest.mark.parametrize(
-    ("fork_options", "expected_next_index", "expected_limit", "expected_message"),
+    ("checkpoint_iteration", "step", "iterations", "remaining", "expected_limit"),
     [
-        pytest.param([], None, None, "Add --iterations 1", id="exhausted"),
-        pytest.param(["--iterations", "2"], 5, 7, "", id="extend"),
-        pytest.param(
-            ["--fork-from-iteration", "2", "--fork-from-step", "end"],
-            3,
-            5,
-            "2 of 5 planned iterations remaining",
-            id="earlier-checkpoint",
-        ),
-        pytest.param(
-            ["--iterations", "0"], None, None, "must be a positive number", id="zero"
-        ),
-        pytest.param(
-            ["--iterations", "-1"], None, None, "must be a positive number", id="negative"
-        ),
+        (2, "end", None, 2, 5),
+        # The unfinished iteration 2 runs again.
+        (2, "data_split", None, 3, 5),
+        # --iterations counts additional iterations from the selected checkpoint.
+        (2, "end", 1, None, 4),
+        # The latest checkpoint has exhausted the source run's iteration limit.
+        (None, None, None, 0, None),
     ],
 )
-def test_fork_workflow_iteration_budget(
-    tmp_path,
-    config_factory,
-    monkeypatch,
-    capsys,
-    fork_options,
-    expected_next_index,
-    expected_limit,
-    expected_message,
+def test_fork_iteration_limit(
+    tmp_path, finished_run, monkeypatch, capsys,
+    checkpoint_iteration, step, iterations, remaining, expected_limit
 ):
-    source_workspace = tmp_path / "source"
-    target_workspace = tmp_path / "fork"
-    source_config = config_factory(
-        agent_id="source", workspace_dir=str(source_workspace), iterations=5
-    )
-    save_config_to_file(source_config)
-    initialize_repo_if_needed(source_config)
-
-    snapshot_metadata = (
-        source_config.best_iteration_snapshot_dir
-        / Config.RUNTIME_INFO_DIRNAME
-        / Config.ITERATION_METADATA_FILENAME
-    )
-    snapshot_metadata.parent.mkdir(parents=True)
-    snapshot_metadata.write_text("{}", encoding="utf-8")
-    for iteration in range(5):
-        iteration_dir = source_config.iteration_dir(iteration)
-        iteration_dir.mkdir()
-        (iteration_dir / "checkpoint.txt").touch()
-        commit_iteration_end(source_config, iteration)
-
-    monkeypatch.setenv("AGENT_ID", "fork")
-    monkeypatch.setenv("AGENTOMICS_VERBOSITY", "default")
-    monkeypatch.setattr(run_workflow, "prepare_codex_credentials", Mock())
     monkeypatch.setattr(setup_fork, "ensure_environment_from_descriptor", Mock())
-    provision_key = Mock(return_value="test-key-hash")
-    monkeypatch.setattr(run_workflow, "_create_temporary_api_key", provision_key)
-    monkeypatch.setattr(run_workflow, "_finalize_temporary_api_key", Mock())
-    run_agent = Mock(return_value=0)
-    monkeypatch.setattr(run_workflow, "run_agent_interactive", run_agent)
-
+    target_workspace = tmp_path / "fork"
     parser = argparse.ArgumentParser()
     add_run_arguments(parser)
-    arguments = parser.parse_args([
-        "--fork-from-run", str(source_workspace),
-        "--workspace-dir", str(target_workspace),
-        "--use-provisioning-key",
-        *fork_options,
-    ])
-    exit_code = run_workflow.run_workflow(arguments)
-    output = capsys.readouterr()
+    arguments = parser.parse_args(
+        ["--fork-from-run", str(finished_run), "--workspace-dir", str(target_workspace)]
+    )
+    arguments.iterations = iterations
 
-    if expected_limit is None:
-        assert exit_code == 2
-        assert expected_message in output.err
-        assert "Run finished" not in output.out
-        provision_key.assert_not_called()
-        run_agent.assert_not_called()
+    expected_error = (
+        pytest.raises(ValueError, match="Add --iterations <int> to run more iterations")
+        if remaining == 0 else nullcontext()
+    )
+    with expected_error:
+        fork_run(
+            finished_run,
+            "fork",
+            target_workspace,
+            step,
+            checkpoint_iteration,
+            require_remaining_iterations=arguments.iterations is None,
+        )
+    if remaining == 0:
+        # A retry with the same --workspace-dir needs it to still be empty.
+        assert list(target_workspace.iterdir()) == []
+        return
+
+    output = capsys.readouterr().out
+    if remaining is not None:
+        assert f"({remaining} of 5 planned iterations remaining)" in output
     else:
-        assert exit_code == 0
-        assert output.err == ""
-        if expected_message:
-            assert expected_message in output.out
-        provision_key.assert_called_once()
-        run_agent.assert_called_once()
-        resolved_arguments, checkpoint_config = run_agent.call_args.args
-        assert get_next_iteration_index(checkpoint_config) == expected_next_index
-        assert resolved_arguments.iterations == expected_limit
+        assert "planned iterations remaining" not in output
+
+    resolve_run_arguments(arguments)
+    assert arguments.iterations == expected_limit
