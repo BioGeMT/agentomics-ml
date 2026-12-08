@@ -8,7 +8,7 @@ from pathlib import Path
 
 from agentomics.datasets.data_contract import PREPARED_DATASETS_DIR_NAME
 from agentomics.runtime.conda_utils import ensure_environment_from_descriptor
-from agentomics.runtime.git_checkpoints import create_and_checkout_branch_at_checkpoint
+from agentomics.runtime.git_checkpoints import create_and_checkout_branch_at_checkpoint, find_checkpoint_commit
 from agentomics.runtime.read_write_utils import load_config_from_run_dir, replace_string_in_tree_files, save_config_to_file
 from agentomics.utils.config import Config
 
@@ -19,6 +19,7 @@ def fork_run(
     target_workspace_dir: Path,
     fork_from_step: str | None,
     fork_from_iteration: int | None,
+    require_remaining_iterations: bool = False,
 ) -> None:
     _validate_fork_args(source_workspace_dir)
     target_workspace_dir.mkdir(parents=True, exist_ok=True)
@@ -30,6 +31,23 @@ def fork_run(
     source_run_dir = source_workspace_dir / Config.RUN_DIRNAME
     target_run_dir = target_workspace_dir / Config.RUN_DIRNAME
     source_config = load_config_from_run_dir(source_run_dir)
+    if require_remaining_iterations:
+        # Read which iteration and step the selected checkpoint belongs to from its git commit message.
+        _, iteration, step_id = find_checkpoint_commit(
+            source_workspace_dir, source_config.agent_id, fork_from_step, fork_from_iteration
+        )
+        # After an iteration's end the next one starts; after a step the unfinished iteration runs again.
+        next_iteration_index = iteration + 1 if step_id == "end" else iteration
+        iterations_left = source_config.iterations - next_iteration_index
+        if iterations_left <= 0:
+            raise ValueError(
+                "The selected checkpoint has no iterations left. "
+                "Add --iterations <int> to run more iterations."
+            )
+        print(
+            f"Continuing from the selected checkpoint "
+            f"({iterations_left} of {source_config.iterations} planned iterations remaining)."
+        )
 
     # 1. Copy the workspace contents so the fork inherits snapshots and derived outputs,
     #    but skip .conda because envs are rebuilt from descriptors after checkout.
@@ -55,9 +73,9 @@ def fork_run(
         step_id=fork_from_step,
         iteration=fork_from_iteration,
     )
-    # Remove any untracked files left by a step that crashed before its checkpoint commit.
-    # -fd removes files and directories; omitting -x preserves gitignored paths (e.g. .conda/).
-    subprocess.run(["git", "clean", "-fd"], cwd=target_workspace_dir, check=True, text=True, capture_output=True)
+    # Remove untracked and gitignored files so the workspace matches the checkpoint commit,
+    # e.g. later iterations' __pycache__/ folders or a crashed step's uncommitted files.
+    subprocess.run(["git", "clean", "-fdx"], cwd=target_workspace_dir, check=True, text=True, capture_output=True)
 
     # 3. Fix absolute paths in stored step outputs that still point at the source workspace.
     replace_string_in_tree_files(target_workspace_dir, str(source_workspace_dir), str(target_workspace_dir), skip_dirs={".conda", ".git"})
@@ -68,6 +86,7 @@ def fork_run(
         target_config,
         agent_id=target_agent_id,
         workspace_dir=str(target_workspace_dir),
+        wandb_run_id=None,
     )
     save_config_to_file(target_config)
     ensure_environment_from_descriptor(

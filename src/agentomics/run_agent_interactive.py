@@ -139,6 +139,7 @@ def _resolve_interactive_parameters(
             get_user_input_for_int(
                 "Enter number of iterations to run (Recommended more than 5):",
                 default=Config.DEFAULT_ITERATIONS,
+                min_value=1,
             )
             if _is_tty_available()
             else Config.DEFAULT_ITERATIONS

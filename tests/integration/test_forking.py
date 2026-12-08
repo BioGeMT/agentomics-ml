@@ -1,12 +1,21 @@
+import argparse
 import os
+from contextlib import nullcontext
 from pathlib import Path
+from unittest.mock import Mock
 
+import pytest
+
+from agentomics.cli.run_arguments import add_run_arguments
 from agentomics.datasets.data_contract import PREPARED_DATASETS_DIR_NAME
 from agentomics.run_agent import initialize_run
+from agentomics.run_agent_interactive import resolve_run_arguments
+from agentomics.runtime import setup_fork
 from agentomics.runtime.git_checkpoints import commit_step_checkpoint
 from agentomics.runtime.read_write_utils import (
     load_config_from_run_dir,
     load_dataset_metadata,
+    save_config_to_file,
 )
 from agentomics.runtime.setup_fork import fork_run
 from agentomics.utils.config import Config
@@ -28,6 +37,8 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
         "task_metadata": {"label_to_scalar": {"negative": 0, "positive": 1}},
     }
     initialize_run(source_config, dataset_metadata)
+    source_config.wandb_run_id = "source-wandb-run"
+    save_config_to_file(source_config)
 
     descriptor = source_config.shared_dir / Config.ENVIRONMENT_DESCRIPTOR_FILENAME
     descriptor.write_text(
@@ -66,6 +77,13 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
     log = source_workspace / "logs" / "run_logs" / "latest.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("log", encoding="utf-8")
+    # A later iteration's folder must not appear in a fork from an earlier checkpoint,
+    # even when it holds only gitignored files such as __pycache__/.
+    leftover_pycache = (
+        source_config.iteration_dir(1) / "helpers" / "__pycache__" / "training_reporter.cpython-312.pyc"
+    )
+    leftover_pycache.parent.mkdir(parents=True)
+    leftover_pycache.touch()
 
     fork_run(
         source_workspace_dir=source_workspace,
@@ -78,6 +96,7 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
     target_config = load_config_from_run_dir(target_workspace / Config.RUN_DIRNAME)
     assert target_config.agent_id == "target"
     assert target_config.workspace_dir == str(target_workspace)
+    assert target_config.wandb_run_id is None
     assert load_dataset_metadata(target_config) == dataset_metadata
 
     target_script = target_config.shared_dir / script.name
@@ -96,3 +115,57 @@ def test_fork_creates_isolated_workspace_from_checkpoint(
     assert not (target_workspace / PREPARED_DATASETS_DIR_NAME).exists()
     assert not (target_workspace / "reports").exists()
     assert not (target_workspace / "logs").exists()
+    assert not target_config.iteration_dir(1).exists()
+
+
+@pytest.mark.parametrize(
+    ("checkpoint_iteration", "step", "iterations", "remaining", "expected_limit"),
+    [
+        (2, "end", None, 2, 5),
+        # The unfinished iteration 2 runs again.
+        (2, "data_split", None, 3, 5),
+        # --iterations counts additional iterations from the selected checkpoint.
+        (2, "end", 1, None, 4),
+        # The latest checkpoint has exhausted the source run's iteration limit.
+        (None, None, None, 0, None),
+    ],
+)
+def test_fork_iteration_limit(
+    tmp_path, finished_run, monkeypatch, capsys,
+    checkpoint_iteration, step, iterations, remaining, expected_limit
+):
+    monkeypatch.setattr(setup_fork, "ensure_environment_from_descriptor", Mock())
+    target_workspace = tmp_path / "fork"
+    parser = argparse.ArgumentParser()
+    add_run_arguments(parser)
+    arguments = parser.parse_args(
+        ["--fork-from-run", str(finished_run), "--workspace-dir", str(target_workspace)]
+    )
+    arguments.iterations = iterations
+
+    expected_error = (
+        pytest.raises(ValueError, match="Add --iterations <int> to run more iterations")
+        if remaining == 0 else nullcontext()
+    )
+    with expected_error:
+        fork_run(
+            finished_run,
+            "fork",
+            target_workspace,
+            step,
+            checkpoint_iteration,
+            require_remaining_iterations=arguments.iterations is None,
+        )
+    if remaining == 0:
+        # A retry with the same --workspace-dir needs it to still be empty.
+        assert list(target_workspace.iterdir()) == []
+        return
+
+    output = capsys.readouterr().out
+    if remaining is not None:
+        assert f"({remaining} of 5 planned iterations remaining)" in output
+    else:
+        assert "planned iterations remaining" not in output
+
+    resolve_run_arguments(arguments)
+    assert arguments.iterations == expected_limit

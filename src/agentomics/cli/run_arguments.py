@@ -6,6 +6,13 @@ from pathlib import Path
 from agentomics.utils.ml_tasks import get_task_names
 
 
+def positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
+
+
 def add_run_arguments(parser: argparse.ArgumentParser) -> None:
     run_arguments = parser.add_argument_group("run configuration")
     run_arguments.add_argument(
@@ -48,10 +55,10 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> None:
     )
     run_arguments.add_argument(
         "--iterations",
-        type=int,
+        type=positive_int,
         help=(
-            "Maximum agent iterations; with --fork-from-run, the value is the "
-            "number of additional iterations from the fork point"
+            "Maximum iterations for a new run, or additional iterations for a "
+            "fork. Must be at least 1."
         ),
     )
     run_arguments.add_argument(
