@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.0](https://github.com/BioGeMT/agentomics-ml/compare/v2.1.0...v3.0.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* log architectures to W&B ([#196](https://github.com/BioGeMT/agentomics-ml/issues/196))
+
+### Features
+
+* log architectures to W&B ([#196](https://github.com/BioGeMT/agentomics-ml/issues/196)) ([753d0ce](https://github.com/BioGeMT/agentomics-ml/commit/753d0ceb7f707081c6466de2bfad471e3c71878a))
+* summarize reports across iterations ([#180](https://github.com/BioGeMT/agentomics-ml/issues/180)) ([96aa910](https://github.com/BioGeMT/agentomics-ml/commit/96aa91065169e27a293b4f51fc0ed1fc1da794bf))
+
 ## [2.1.0](https://github.com/BioGeMT/agentomics-ml/compare/v2.0.0...v2.1.0) (2026-12-02)
 
 
