@@ -1,0 +1,105 @@
+[[queries]]
+id = "mirna_graph_models"
+category = "biomedical modeling"
+keywords = "microRNA target prediction graph neural networks"
+relevance_criteria = "Relevant papers present or evaluate computational methods for predicting microRNA targets, especially graph or representation learning methods."
+
+[[queries.known_papers]]
+title = "GraphTar: applying word2vec and graph neural networks to miRNA target prediction"
+doi = "10.1186/s12859-023-05564-x"
+
+[[queries.known_papers]]
+title = "miRBench: novel benchmark datasets for microRNA binding site prediction"
+doi = "10.1093/bioinformatics/btaf233"
+
+[[queries]]
+id = "mirna_benchmark_datasets"
+category = "benchmark and dataset discovery"
+keywords = "microRNA binding site prediction benchmark datasets"
+relevance_criteria = "Relevant papers introduce, compare, or validate datasets and benchmarks for microRNA binding-site or target prediction."
+
+[[queries.known_papers]]
+title = "miRBench: novel benchmark datasets for microRNA binding site prediction"
+doi = "10.1093/bioinformatics/btaf233"
+
+[[queries]]
+id = "target_prediction_sequence_models"
+category = "biomedical modeling"
+keywords = "microRNA target prediction sequence deep learning"
+relevance_criteria = "Relevant papers develop or evaluate computational models that predict microRNA-target interactions from sequence or biological features."
+
+[[queries]]
+id = "cancer_gene_expression_ml"
+category = "biomedical modeling"
+keywords = "cancer gene expression machine learning classification benchmark"
+relevance_criteria = "Relevant papers apply or benchmark machine-learning methods for cancer classification using gene-expression data."
+
+[[queries]]
+id = "protein_interaction_networks"
+category = "biomedical modeling"
+keywords = "protein protein interaction prediction graph neural network benchmark"
+relevance_criteria = "Relevant papers develop or evaluate computational methods or datasets for predicting protein-protein interactions, especially graph methods."
+
+[[queries]]
+id = "drug_target_interaction_prediction"
+category = "biomedical modeling"
+keywords = "drug target interaction prediction machine learning benchmark"
+relevance_criteria = "Relevant papers develop or evaluate computational models for predicting drug-target interactions."
+
+[[queries]]
+id = "clinical_dataset_benchmarks"
+category = "benchmark and dataset discovery"
+keywords = "clinical machine learning benchmark datasets prediction tasks"
+relevance_criteria = "Relevant papers provide reusable clinical datasets or benchmarks for evaluating predictive machine-learning systems."
+
+[[queries]]
+id = "drug_response_benchmarks"
+category = "benchmark and dataset discovery"
+keywords = "drug response prediction benchmark datasets cancer cell lines"
+relevance_criteria = "Relevant papers introduce or compare benchmarks and datasets for predicting drug response in cancer or cell-line studies."
+
+[[queries]]
+id = "single_cell_annotation_benchmark"
+category = "benchmark and dataset discovery"
+keywords = "single cell RNA sequencing cell type annotation benchmark dataset"
+relevance_criteria = "Relevant papers provide benchmark datasets or comparative evaluations for cell-type annotation in single-cell RNA sequencing."
+
+[[queries]]
+id = "variant_effect_datasets"
+category = "benchmark and dataset discovery"
+keywords = "genetic variant effect prediction benchmark dataset"
+relevance_criteria = "Relevant papers provide datasets or benchmarks for predicting the functional effects of genetic variants."
+
+[[queries]]
+id = "neural_network_calibration"
+category = "general ML methods"
+keywords = "neural network probability calibration temperature scaling"
+relevance_criteria = "Relevant papers develop or evaluate methods for calibrating predicted probabilities from neural networks."
+
+[[queries.known_papers]]
+title = "On Calibration of Modern Neural Networks"
+doi = "10.48550/arXiv.1706.04599"
+
+[[queries]]
+id = "imbalanced_classification"
+category = "general ML methods"
+keywords = "imbalanced classification evaluation precision recall calibration methods"
+relevance_criteria = "Relevant papers study methods or evaluation practices for classification with imbalanced outcome classes."
+
+[[queries]]
+id = "time_series_validation"
+category = "general ML methods"
+keywords = "time series cross validation leakage machine learning evaluation"
+relevance_criteria = "Relevant papers analyze valid cross-validation strategies or data leakage in time-series prediction."
+
+[[queries]]
+id = "feature_selection_leakage"
+category = "general ML methods"
+keywords = "feature selection data leakage cross validation machine learning"
+relevance_criteria = "Relevant papers characterize or prevent information leakage from feature selection or preprocessing during model evaluation."
+
+[[queries]]
+id = "graph_model_explainability"
+category = "general ML methods"
+keywords = "graph neural network explainability benchmark evaluation"
+relevance_criteria = "Relevant papers develop or benchmark methods for explaining graph neural-network predictions."

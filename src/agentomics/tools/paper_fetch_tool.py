@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from dataclasses import dataclass
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -26,6 +28,24 @@ class AstaPaperSearchResult:
     paper_id: str
     title: str
     year: int | None
+
+
+@dataclass(frozen=True)
+class PaperDownloadAttempt:
+    url: str
+    result: str
+
+
+@dataclass(frozen=True)
+class PaperDownloadResult:
+    paper: AstaPaperSearchResult
+    file_path: Path | None
+    attempts: tuple[PaperDownloadAttempt, ...] = field(default_factory=tuple)
+    failure_reason: str | None = None
+
+    @property
+    def downloaded(self) -> bool:
+        return self.file_path is not None
 
 def create_paper_fetch_tool(config: Config) -> Tool[Any]:
     async def paper_fetch(keywords: str) -> list[RetrievedPaper]:
@@ -88,6 +108,34 @@ async def search_asta_papers(
 async def download_papers(
     papers: list[AstaPaperSearchResult], destination: Path, timeout: float
 ) -> list[RetrievedPaper]:
+    results = await download_papers_detailed(
+        papers=papers,
+        destination=destination,
+        timeout=timeout,
+    )
+    return [
+        RetrievedPaper(
+            title=result.paper.title,
+            year=result.paper.year,
+            file_path=str(result.file_path),
+        )
+        for result in results
+        if result.file_path is not None
+    ]
+
+
+async def download_papers_detailed(
+    papers: list[AstaPaperSearchResult],
+    destination: Path,
+    timeout: float,
+    *,
+    metadata_by_paper_id: Mapping[str, dict[str, Any]] | None = None,
+    additional_urls_by_paper_id: Mapping[str, list[str]] | None = None,
+    target_readable_papers: int | None = None,
+    deadline: float | None = None,
+    pdf_is_readable: Callable[[Path], bool] | None = None,
+    request_hook: Callable[[httpx.Request], Any] | None = None,
+) -> list[PaperDownloadResult]:
     destination.mkdir(parents=True, exist_ok=True)
 
     async with httpx.AsyncClient(
@@ -96,55 +144,140 @@ async def download_papers(
         headers={
             "User-Agent": "Mozilla/5.0 (compatible; Agentomics/1.0; scientific paper retrieval)",
         },
+        event_hooks={"request": [request_hook]} if request_hook is not None else None,
     ) as client:
-        downloaded_papers = []
+        cached_results = {}
         papers_to_download = []
         for paper in papers:
-            pdf_path = destination / f"{paper.paper_id}.pdf"
+            pdf_path = _paper_pdf_path(destination, paper.paper_id)
             if _is_pdf_file(pdf_path):
-                downloaded_papers.append(
-                    RetrievedPaper(
-                        title=paper.title,
-                        year=paper.year,
-                        file_path=str(pdf_path),
-                    )
+                cached_results[paper.paper_id] = PaperDownloadResult(
+                    paper=paper,
+                    file_path=pdf_path,
                 )
                 continue
 
             papers_to_download.append((paper, pdf_path))
 
-        metadata_by_paper_id = await _get_semantic_scholar_metadata(
-            client,
-            [paper.paper_id for paper, _ in papers_to_download],
-        )
+        supplied_metadata = dict(metadata_by_paper_id or {})
+        missing_metadata_ids = [
+            paper.paper_id
+            for paper, _ in papers_to_download
+            if paper.paper_id not in supplied_metadata
+        ]
+        fetched_metadata = await _get_semantic_scholar_metadata(client, missing_metadata_ids)
+        resolved_metadata = {**fetched_metadata, **supplied_metadata}
 
+        results_by_paper_id = dict(cached_results)
+        readable_count = len(cached_results)
         for paper, pdf_path in papers_to_download:
-            candidates = await resolve_pdf_url_candidates(
-                client,
-                paper,
-                metadata_by_paper_id.get(paper.paper_id, {}),
-            )
-            # papers found by Asta that cannot be download are skipped
+            if target_readable_papers is not None and readable_count >= target_readable_papers:
+                results_by_paper_id[paper.paper_id] = PaperDownloadResult(
+                    paper=paper,
+                    file_path=None,
+                    failure_reason="target_reached",
+                )
+                continue
+            if deadline is not None and time.monotonic() >= deadline:
+                results_by_paper_id[paper.paper_id] = PaperDownloadResult(
+                    paper=paper,
+                    file_path=None,
+                    failure_reason="time_budget",
+                )
+                continue
+
+            metadata = resolved_metadata.get(paper.paper_id, {})
+            try:
+                resolve_timeout = _remaining_timeout(timeout, deadline)
+                candidates = await asyncio.wait_for(
+                    resolve_pdf_url_candidates(client, paper, metadata),
+                    timeout=resolve_timeout,
+                )
+            except asyncio.TimeoutError:
+                results_by_paper_id[paper.paper_id] = PaperDownloadResult(
+                    paper=paper,
+                    file_path=None,
+                    failure_reason="time_budget",
+                )
+                continue
+
+            candidates.extend((additional_urls_by_paper_id or {}).get(paper.paper_id, []))
+            attempts = []
             for candidate in candidates:
+                if deadline is not None and time.monotonic() >= deadline:
+                    attempts.append(PaperDownloadAttempt(url=candidate, result="time_budget"))
+                    break
                 try:
-                    response = await client.get(candidate)
+                    response = await asyncio.wait_for(
+                        client.get(candidate),
+                        timeout=_remaining_timeout(timeout, deadline),
+                    )
                     response.raise_for_status()
-                    if not response.content.startswith(b"%PDF-"): # consider supporting other formats, e.g. HTML
+                    if not response.content.startswith(b"%PDF-"):
+                        attempts.append(PaperDownloadAttempt(url=candidate, result="not_pdf"))
                         continue
                     pdf_path.write_bytes(response.content)
-                except (httpx.HTTPError, OSError):
+                    if pdf_is_readable is not None and not pdf_is_readable(pdf_path):
+                        pdf_path.unlink(missing_ok=True)
+                        attempts.append(PaperDownloadAttempt(url=candidate, result="unreadable_pdf"))
+                        continue
+                except asyncio.TimeoutError:
+                    attempts.append(PaperDownloadAttempt(url=candidate, result="time_budget"))
+                    break
+                except httpx.HTTPStatusError as error:
+                    attempts.append(
+                        PaperDownloadAttempt(url=candidate, result=f"http_{error.response.status_code}")
+                    )
+                    continue
+                except httpx.TimeoutException:
+                    attempts.append(PaperDownloadAttempt(url=candidate, result="request_timeout"))
+                    continue
+                except httpx.HTTPError:
+                    attempts.append(PaperDownloadAttempt(url=candidate, result="request_error"))
+                    continue
+                except OSError:
+                    pdf_path.unlink(missing_ok=True)
+                    attempts.append(PaperDownloadAttempt(url=candidate, result="file_error"))
                     continue
 
-                downloaded_papers.append(
-                    RetrievedPaper(
-                        title=paper.title,
-                        year=paper.year,
-                        file_path=str(pdf_path),
-                    )
+                attempts.append(PaperDownloadAttempt(url=candidate, result="downloaded"))
+                results_by_paper_id[paper.paper_id] = PaperDownloadResult(
+                    paper=paper,
+                    file_path=pdf_path,
+                    attempts=tuple(attempts),
                 )
+                readable_count += 1
                 break
+            else:
+                failure_reason = "no_pdf_url" if not candidates else _summarize_attempts(attempts)
+                results_by_paper_id[paper.paper_id] = PaperDownloadResult(
+                    paper=paper,
+                    file_path=None,
+                    attempts=tuple(attempts),
+                    failure_reason=failure_reason,
+                )
 
-    return downloaded_papers
+        return [results_by_paper_id[paper.paper_id] for paper in papers]
+
+
+def _paper_pdf_path(destination: Path, paper_id: str) -> Path:
+    safe_id = quote(paper_id, safe="-_.")
+    return destination / f"{safe_id}.pdf"
+
+
+def _remaining_timeout(timeout: float, deadline: float | None) -> float:
+    if deadline is None:
+        return timeout
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise asyncio.TimeoutError
+    return min(timeout, remaining)
+
+
+def _summarize_attempts(attempts: list[PaperDownloadAttempt]) -> str:
+    if not attempts:
+        return "no_pdf_url"
+    return ";".join(sorted({attempt.result for attempt in attempts}))
 
 async def resolve_pdf_url_candidates(
     client: httpx.AsyncClient,
