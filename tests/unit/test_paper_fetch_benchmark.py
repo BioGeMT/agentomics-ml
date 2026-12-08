@@ -17,17 +17,24 @@ from scripts.benchmark_paper_fetch import (
 
 def test_query_set_has_expected_categories_and_known_papers():
     queries = load_queries(Path("scripts/paper_fetch_queries.toml"))
-    assert len(queries) == 15
-    assert {query.category for query in queries} == {
-        "biomedical modeling", "benchmark and dataset discovery", "general ML methods"
+    assert len(queries) == 29
+    pipeline_categories = {
+        "data exploration",
+        "data splitting",
+        "data representation",
+        "model architecture",
+        "model training",
+        "model inference",
+        "validation and evaluation",
+        "prediction exploration",
     }
+    assert {query.category for query in queries} == pipeline_categories | {"general"}
     assert {category: sum(query.category == category for query in queries)
             for category in {query.category for query in queries}} == {
-        "biomedical modeling": 5,
-        "benchmark and dataset discovery": 5,
-        "general ML methods": 5,
+        **{category: 3 for category in pipeline_categories},
+        "general": 5,
     }
-    mirna = next(query for query in queries if query.query_id == "mirna_graph_models")
+    mirna = next(query for query in queries if query.query_id == "general_mirna_graph_models")
     assert {paper["doi"] for paper in mirna.known_papers} == {
         "10.1186/s12859-023-05564-x", "10.1093/bioinformatics/btaf233"
     }

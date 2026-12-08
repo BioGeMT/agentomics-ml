@@ -22,7 +22,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   --entrypoint /opt/conda/envs/agentomics-env/bin/python agentomics:dev \
   -m scripts.benchmark_paper_fetch \
   --queries scripts/paper_fetch_queries.toml \
-  --query-id mirna_graph_models \
+  --query-id general_mirna_graph_models \
   --output outputs/paper-fetch-smoke
 ```
 

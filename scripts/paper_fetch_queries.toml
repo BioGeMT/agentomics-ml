@@ -1,8 +1,156 @@
 [[queries]]
-id = "mirna_graph_models"
-category = "biomedical modeling"
+id = "data_exploration_missingness"
+category = "data exploration"
+keywords = "omics missing value patterns exploratory data quality"
+relevance_criteria = "Relevant papers describe methods for exploring, measuring, or handling missingness and data quality in omics datasets."
+
+[[queries]]
+id = "data_exploration_batch_effects"
+category = "data exploration"
+keywords = "gene expression batch effects outlier detection quality control"
+relevance_criteria = "Relevant papers develop or evaluate quality-control methods for detecting batch effects or outliers in gene-expression data."
+
+[[queries]]
+id = "data_exploration_dataset_shift"
+category = "data exploration"
+keywords = "class imbalance dataset shift exploratory data analysis biomedical"
+relevance_criteria = "Relevant papers study ways to identify class imbalance or distribution shift during biomedical data exploration."
+
+[[queries]]
+id = "data_split_patient_groups"
+category = "data splitting"
+keywords = "patient level data leakage group split clinical machine learning"
+relevance_criteria = "Relevant papers evaluate patient-level or group-aware splitting to prevent leakage in clinical prediction."
+
+[[queries]]
+id = "data_split_temporal"
+category = "data splitting"
+keywords = "temporal validation electronic health records prediction leakage"
+relevance_criteria = "Relevant papers study temporal splitting or validation for electronic health record prediction."
+
+[[queries]]
+id = "data_split_nested_cv"
+category = "data splitting"
+keywords = "nested cross validation feature selection small biomedical datasets"
+relevance_criteria = "Relevant papers evaluate nested cross-validation and feature selection for small biomedical datasets."
+
+[[queries]]
+id = "data_representation_pathways"
+category = "data representation"
+keywords = "gene expression pathway embeddings representation learning prediction"
+relevance_criteria = "Relevant papers develop or compare pathway-based or embedding representations for gene-expression prediction."
+
+[[queries]]
+id = "data_representation_single_cell"
+category = "data representation"
+keywords = "single cell RNA sequencing cell type representation learning"
+relevance_criteria = "Relevant papers develop or evaluate representations for single-cell RNA sequencing or cell-type prediction."
+
+[[queries]]
+id = "data_representation_tabular"
+category = "data representation"
+keywords = "biomedical tabular feature representation missing categorical values"
+relevance_criteria = "Relevant papers study feature encoding or representation methods for biomedical tabular data."
+
+[[queries]]
+id = "model_architecture_graph"
+category = "model architecture"
+keywords = "graph neural networks protein protein interaction prediction"
+relevance_criteria = "Relevant papers develop or compare graph neural-network architectures for protein interaction prediction."
+
+[[queries]]
+id = "model_architecture_transformer"
+category = "model architecture"
+keywords = "transformer models gene expression prediction"
+relevance_criteria = "Relevant papers develop or evaluate transformer architectures for gene-expression or omics prediction."
+
+[[queries]]
+id = "model_architecture_tabular"
+category = "model architecture"
+keywords = "gradient boosting versus neural networks clinical tabular prediction"
+relevance_criteria = "Relevant papers compare model families for clinical tabular prediction."
+
+[[queries]]
+id = "model_training_hyperparameters"
+category = "model training"
+keywords = "hyperparameter optimization small biomedical datasets nested validation"
+relevance_criteria = "Relevant papers evaluate hyperparameter-search methods for small biomedical datasets with sound validation."
+
+[[queries]]
+id = "model_training_imbalance"
+category = "model training"
+keywords = "class imbalance weighted loss sampling biomedical machine learning"
+relevance_criteria = "Relevant papers compare training methods such as weighted losses or sampling for imbalanced biomedical data."
+
+[[queries]]
+id = "model_training_transfer"
+category = "model training"
+keywords = "transfer learning few label gene expression classification"
+relevance_criteria = "Relevant papers study transfer learning for gene-expression classification with limited labels."
+
+[[queries]]
+id = "model_inference_uncertainty"
+category = "model inference"
+keywords = "uncertainty estimation inference biomedical machine learning predictions"
+relevance_criteria = "Relevant papers develop or evaluate uncertainty estimates for biomedical model predictions at inference time."
+
+[[queries]]
+id = "model_inference_thresholds"
+category = "model inference"
+keywords = "probability threshold selection clinical prediction decision curve analysis"
+relevance_criteria = "Relevant papers study threshold selection or decision analysis for clinical predictions."
+
+[[queries]]
+id = "model_inference_reproducibility"
+category = "model inference"
+keywords = "reproducible batch inference machine learning biomedical deployment"
+relevance_criteria = "Relevant papers address reliable and reproducible inference or deployment of biomedical machine-learning models."
+
+[[queries]]
+id = "validation_metrics_imbalance"
+category = "validation and evaluation"
+keywords = "evaluation metrics imbalanced clinical prediction precision recall AUPRC"
+relevance_criteria = "Relevant papers compare evaluation metrics for imbalanced clinical prediction tasks."
+
+[[queries]]
+id = "validation_external"
+category = "validation and evaluation"
+keywords = "external validation clinical prediction models dataset shift"
+relevance_criteria = "Relevant papers evaluate external validation and dataset shift in clinical prediction models."
+
+[[queries]]
+id = "validation_calibration"
+category = "validation and evaluation"
+keywords = "neural network probability calibration temperature scaling"
+relevance_criteria = "Relevant papers develop or evaluate methods for calibrating predicted probabilities from neural networks."
+
+[[queries.known_papers]]
+title = "On Calibration of Modern Neural Networks"
+doi = "10.48550/arXiv.1706.04599"
+
+[[queries]]
+id = "prediction_exploration_shap"
+category = "prediction exploration"
+keywords = "SHAP feature attribution gene expression cancer classification explainability"
+relevance_criteria = "Relevant papers use or evaluate feature-attribution methods for interpreting gene-expression or cancer predictions."
+
+[[queries]]
+id = "prediction_exploration_counterfactual"
+category = "prediction exploration"
+keywords = "counterfactual explanations clinical machine learning prediction"
+relevance_criteria = "Relevant papers develop or evaluate counterfactual explanations for clinical predictions."
+
+[[queries]]
+id = "prediction_exploration_uncertainty"
+category = "prediction exploration"
+keywords = "uncertainty interpretation prediction exploration biomedical machine learning"
+relevance_criteria = "Relevant papers study how to interpret or communicate uncertainty in biomedical model predictions."
+
+[[queries]]
+id = "general_mirna_graph_models"
+category = "general"
 keywords = "microRNA target prediction graph neural networks"
-relevance_criteria = "Relevant papers present or evaluate computational methods for predicting microRNA targets, especially graph or representation learning methods."
+relevance_criteria = "Relevant papers present or evaluate computational methods for predicting microRNA targets, especially graph or representation-learning methods."
 
 [[queries.known_papers]]
 title = "GraphTar: applying word2vec and graph neural networks to miRNA target prediction"
@@ -13,8 +161,8 @@ title = "miRBench: novel benchmark datasets for microRNA binding site prediction
 doi = "10.1093/bioinformatics/btaf233"
 
 [[queries]]
-id = "mirna_benchmark_datasets"
-category = "benchmark and dataset discovery"
+id = "general_mirna_benchmarks"
+category = "general"
 keywords = "microRNA binding site prediction benchmark datasets"
 relevance_criteria = "Relevant papers introduce, compare, or validate datasets and benchmarks for microRNA binding-site or target prediction."
 
@@ -23,83 +171,19 @@ title = "miRBench: novel benchmark datasets for microRNA binding site prediction
 doi = "10.1093/bioinformatics/btaf233"
 
 [[queries]]
-id = "target_prediction_sequence_models"
-category = "biomedical modeling"
-keywords = "microRNA target prediction sequence deep learning"
-relevance_criteria = "Relevant papers develop or evaluate computational models that predict microRNA-target interactions from sequence or biological features."
-
-[[queries]]
-id = "cancer_gene_expression_ml"
-category = "biomedical modeling"
-keywords = "cancer gene expression machine learning classification benchmark"
-relevance_criteria = "Relevant papers apply or benchmark machine-learning methods for cancer classification using gene-expression data."
-
-[[queries]]
-id = "protein_interaction_networks"
-category = "biomedical modeling"
-keywords = "protein protein interaction prediction graph neural network benchmark"
-relevance_criteria = "Relevant papers develop or evaluate computational methods or datasets for predicting protein-protein interactions, especially graph methods."
-
-[[queries]]
-id = "drug_target_interaction_prediction"
-category = "biomedical modeling"
-keywords = "drug target interaction prediction machine learning benchmark"
-relevance_criteria = "Relevant papers develop or evaluate computational models for predicting drug-target interactions."
-
-[[queries]]
-id = "clinical_dataset_benchmarks"
-category = "benchmark and dataset discovery"
+id = "general_clinical_benchmarks"
+category = "general"
 keywords = "clinical machine learning benchmark datasets prediction tasks"
 relevance_criteria = "Relevant papers provide reusable clinical datasets or benchmarks for evaluating predictive machine-learning systems."
 
 [[queries]]
-id = "drug_response_benchmarks"
-category = "benchmark and dataset discovery"
-keywords = "drug response prediction benchmark datasets cancer cell lines"
-relevance_criteria = "Relevant papers introduce or compare benchmarks and datasets for predicting drug response in cancer or cell-line studies."
+id = "general_cancer_gene_expression"
+category = "general"
+keywords = "cancer gene expression machine learning classification benchmark"
+relevance_criteria = "Relevant papers apply or benchmark machine-learning methods for cancer classification using gene-expression data."
 
 [[queries]]
-id = "single_cell_annotation_benchmark"
-category = "benchmark and dataset discovery"
-keywords = "single cell RNA sequencing cell type annotation benchmark dataset"
-relevance_criteria = "Relevant papers provide benchmark datasets or comparative evaluations for cell-type annotation in single-cell RNA sequencing."
-
-[[queries]]
-id = "variant_effect_datasets"
-category = "benchmark and dataset discovery"
-keywords = "genetic variant effect prediction benchmark dataset"
-relevance_criteria = "Relevant papers provide datasets or benchmarks for predicting the functional effects of genetic variants."
-
-[[queries]]
-id = "neural_network_calibration"
-category = "general ML methods"
-keywords = "neural network probability calibration temperature scaling"
-relevance_criteria = "Relevant papers develop or evaluate methods for calibrating predicted probabilities from neural networks."
-
-[[queries.known_papers]]
-title = "On Calibration of Modern Neural Networks"
-doi = "10.48550/arXiv.1706.04599"
-
-[[queries]]
-id = "imbalanced_classification"
-category = "general ML methods"
-keywords = "imbalanced classification evaluation precision recall calibration methods"
-relevance_criteria = "Relevant papers study methods or evaluation practices for classification with imbalanced outcome classes."
-
-[[queries]]
-id = "time_series_validation"
-category = "general ML methods"
-keywords = "time series cross validation leakage machine learning evaluation"
-relevance_criteria = "Relevant papers analyze valid cross-validation strategies or data leakage in time-series prediction."
-
-[[queries]]
-id = "feature_selection_leakage"
-category = "general ML methods"
-keywords = "feature selection data leakage cross validation machine learning"
-relevance_criteria = "Relevant papers characterize or prevent information leakage from feature selection or preprocessing during model evaluation."
-
-[[queries]]
-id = "graph_model_explainability"
-category = "general ML methods"
-keywords = "graph neural network explainability benchmark evaluation"
-relevance_criteria = "Relevant papers develop or benchmark methods for explaining graph neural-network predictions."
+id = "general_reproducibility"
+category = "general"
+keywords = "biomedical machine learning reproducibility benchmark external validation"
+relevance_criteria = "Relevant papers address reproducibility, benchmarking, or external validation across biomedical machine-learning tasks."
