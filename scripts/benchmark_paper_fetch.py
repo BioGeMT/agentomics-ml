@@ -445,13 +445,15 @@ def write_summary(output_dir: Path) -> None:
         for row in judgments
     }
     lines = [
-        "# Paper Fetch Benchmark",
+        "# Paper Fetch Results",
         "",
-        "The variants use the same query set, fresh download directories, and a per-variant time budget.",
+        "We compared four search and download approaches using the same search phrases. Each approach had a fresh download folder and the same time limit.",
         "",
-        "Fill the `relevant` column in `judgments.csv` with `1` or `0`, then run with `--report-only` to refresh this file.",
+        "A readable PDF is one that opens in Agentomics' PDF readers. Before using the relevance numbers, mark each paper in `judgments.csv` as relevant (`1`) or not relevant (`0`). Hide the `variants` column while judging. Then run with `--report-only` to update this report.",
         "",
-        "| Query | Variant | Candidates | Relevant top 10 | Readable PDFs | Relevant readable | Known found | Zero PDFs | Seconds | Requests | Search calls | Failures |",
+        "## Results by search",
+        "",
+        "| Search | Approach | Papers found | Relevant in top 10 | PDFs that opened | Relevant PDFs | Known papers found | No readable PDFs | Time (s) | Requests | Searches | Download problems |",
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
     ]
     for result in results:
@@ -485,7 +487,7 @@ def write_summary(output_dir: Path) -> None:
             f"{result['http_requests']} | {result['search_calls']} | {failure_text} |"
         )
 
-    lines.extend(["", "## Paired variant summary", "", "| Variant | Mean relevant top 10 | Mean readable PDFs | Mean relevant readable | Zero-PDF queries | Median seconds | P95 seconds | Mean requests |", "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
+    lines.extend(["", "## Overall comparison", "", "| Approach | Relevant in top 10 per search | PDFs that opened per search | Relevant PDFs per search | Searches with no PDFs | Median time (s) | 95th percentile time (s) | Requests per search |", "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
     for variant in plan["variants"]:
         rows = [row for row in results if row["variant"] == variant]
         if not rows:
@@ -523,9 +525,11 @@ def write_summary(output_dir: Path) -> None:
             f"{statistics.median(latencies):.1f} | {_percentile(latencies, 0.95):.1f} | "
             f"{_mean(float(row['http_requests']) for row in rows):.1f} |"
         )
-    lines.extend(["", "## Relevance criteria", ""])
+    lines.extend(["", "## Search phrases used", "", "The searches cover all eight Agentomics workflow stages, plus five general searches.", "", "| Workflow stage | Search phrase | What counts as relevant |", "| :--- | :--- | :--- |"])
     for query in plan["queries"]:
-        lines.append(f"- **{query['id']}** ({query['category']}): {query['relevance_criteria']}")
+        lines.append(
+            f"| {query['category']} | {query['keywords']} | {query['relevance_criteria']} |"
+        )
     lines.append("")
     (output_dir / "summary.md").write_text("\n".join(lines), encoding="utf-8")
 

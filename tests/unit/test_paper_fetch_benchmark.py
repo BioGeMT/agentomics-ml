@@ -123,6 +123,9 @@ def test_mocked_benchmark_writes_results_and_report_without_provider_calls(tmp_p
     assert limits == [10, 30, 30]
     for filename in ("plan.json", "results.csv", "candidate_outcomes.csv", "judgments.csv", "summary.md"):
         assert (output / filename).is_file()
-    assert "Paired variant summary" in (output / "summary.md").read_text(encoding="utf-8")
+    report = (output / "summary.md").read_text(encoding="utf-8")
+    assert "Overall comparison" in report
+    assert "Search phrases used" in report
+    assert "a relevant topic" in report
 
     benchmark.write_summary(output)
