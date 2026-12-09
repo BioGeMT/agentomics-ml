@@ -48,6 +48,7 @@ def run_data_module_workflow(
         reviewer_model = provider.create_model(config.reviewer_model_name, config.use_proxy, config.llm_response_timeout)
         initialize_collected_data_directory(config)
         validate_collected_data_directory(config)
+        initialize_shared_environment(config.agent_environment_path, Config.AGENT_USER)
         asyncio.run(_run_steps(
             config=config,
             spec=spec,
@@ -68,7 +69,6 @@ async def _run_steps(
 ) -> None:
     # The steps run in one event loop, because a model keeps its connections to the provider between the steps.
     await DataCollectionStep(config, spec, collector_model=collector_model, reviewer_model=reviewer_model).run()
-    initialize_shared_environment(config.agent_environment_path, Config.AGENT_USER)
     await DataProcessingStep(config, spec, processor_model=processor_model, reviewer_model=reviewer_model).run()
 
 
