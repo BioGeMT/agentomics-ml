@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypeVar
 
 from pydantic import BaseModel, model_validator
 from pydantic_ai import Agent
@@ -24,24 +23,20 @@ class DataModuleReview(BaseModel):
         return self
 
 
-ReviewT = TypeVar("ReviewT", bound=DataModuleReview)
-
-
 async def run_data_module_review(
     config: DataModuleConfig,
     reviewer_model: Model,
-    review_type: type[ReviewT],
     system_prompt: str,
     user_prompt: str,
     capabilities: list[AbstractCapability],
     trace_path: Path,
-) -> ReviewT:
+) -> DataModuleReview:
     reviewer = Agent(
         model=reviewer_model,
         system_prompt=system_prompt,
         capabilities=capabilities,
         model_settings=ModelSettings(temperature=config.temperature),
-        output_type=review_type,
+        output_type=DataModuleReview,
         retries={"output": config.max_validation_retries, "tools": config.max_tool_retries},
     )
     _, review = await run_agent(

@@ -9,7 +9,7 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agentomics.agents.data_collection.collector import DataCollectionOutput, DataCollectionStep
-from agentomics.agents.data_collection.reviewer import DataCollectionReview
+from agentomics.agents.data_module_review import DataModuleReview
 from agentomics.runtime.collected_data_directory import load_manifest
 from agentomics.tools import web_fetch_tool
 from agentomics.tools.web_fetch_tool import create_web_fetch_tool
@@ -52,7 +52,7 @@ def _create_reviewer_model(review_verdicts: Iterable[bool]) -> FunctionModel:
 
     def respond(_messages, info: AgentInfo) -> ModelResponse:
         accepted = next(verdicts)
-        review = DataCollectionReview(accepted=accepted, issues=[] if accepted else ["a known source is missing"])
+        review = DataModuleReview(accepted=accepted, issues=[] if accepted else ["a known source is missing"])
         return create_response_calling_output_tool(info, review)
 
     return FunctionModel(respond)

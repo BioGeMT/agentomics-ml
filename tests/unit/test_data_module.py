@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agentomics.agents.data_collection.reviewer import DataCollectionReview
+from agentomics.agents.data_module_review import DataModuleReview
 from agentomics.utils.data_module_spec import DataModuleSpec
 
 
@@ -16,4 +16,4 @@ def test_spec_rejects_classes_that_do_not_fit_the_task_type(task_type, classes):
 
 def test_review_that_does_not_accept_must_list_an_issue():
     with pytest.raises(ValidationError):
-        DataCollectionReview(accepted=False)
+        DataModuleReview(accepted=False)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 
-from pydantic import Field
 from pydantic_ai.models import Model
 
 from agentomics.agents.agent_utils import get_timestamped_trace_path
@@ -18,24 +17,12 @@ from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
 
 
-class DataCollectionReview(DataModuleReview):
-    accepted: bool = Field(description="Whether the files fit the spec and no data were missed")
-    issues: list[str] = Field(
-        default=[],
-        description=(
-            "What to fix when the files are not accepted. One issue per source (a dataset, a repository or a website), "
-            "not one per file of that source, each with the source or URL and what to do"
-        ),
-    )
-
-
 async def review_collected_data(
     config: DataModuleConfig, spec: DataModuleSpec, reviewer_model: Model, summary: str,
-) -> DataCollectionReview:
+) -> DataModuleReview:
     review = await run_data_module_review(
         config=config,
         reviewer_model=reviewer_model,
-        review_type=DataCollectionReview,
         system_prompt=_get_reviewer_system_prompt(config),
         user_prompt=_get_reviewer_prompt(config, spec, summary),
         capabilities=create_data_collection_capabilities(config),
@@ -58,8 +45,9 @@ Data were missed only in one of these cases:
 Run at most {config.max_reviewer_searches} such searches.
 The files stay as their sources publish them, except that archives are unpacked. Do not ask for processed or \
 converted files. Do not ask for records fetched one at a time from an API when the source offers a bulk export.
-Accept when the files fit the spec and no data were missed. Otherwise list each issue concretely, with \
-the source or URL to use. Do not reject only because the available data are limited or the size limit leaves \
+Accept when the files fit the spec and no data were missed. Otherwise list what to fix: one issue per source \
+(a dataset, a repository or a website), not one per file of that source, each with the source or URL to use and \
+what to do. Do not reject only because the available data are limited or the size limit leaves \
 relevant data out. Do not ask again for files the summary reports as unreachable unless reading the page shows that \
 they open now."""
 

@@ -8,8 +8,8 @@ import pytest
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from agentomics.agents.data_module_review import DataModuleReview
 from agentomics.agents.data_processing.processor import DataProcessingOutput, DataProcessingStep, SampleAnnotationColumn
-from agentomics.agents.data_processing.reviewer import DataProcessingReview
 from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_spec import DataModuleSpec
@@ -63,7 +63,7 @@ def _create_reviewer_model(review_verdicts: Iterable[bool]) -> FunctionModel:
 
     def respond(_messages, info: AgentInfo) -> ModelResponse:
         accepted = next(verdicts)
-        review = DataProcessingReview(accepted=accepted, issues=[] if accepted else ["two kinds of measurement are mixed"])
+        review = DataModuleReview(accepted=accepted, issues=[] if accepted else ["two kinds of measurement are mixed"])
         return create_response_calling_output_tool(info, review)
 
     return FunctionModel(respond)

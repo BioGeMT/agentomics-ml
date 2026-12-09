@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 
-from pydantic import Field
 from pydantic_ai.models import Model
 
 from agentomics.agents.agent_utils import get_timestamped_trace_path
@@ -32,26 +31,18 @@ samples, and a column of the sample annotations gives them the same value.
 kept ones is a sound reason.
 - The sample annotations hold the columns that tell which samples are related, and no column derived from the \
 labels.
-Accept when all of these hold. Otherwise list each issue concretely. Do not reject only because data are few or \
+Accept when all of these hold. Otherwise list what to fix, each issue with the files or samples it concerns \
+and what to do. Do not reject only because data are few or \
 missing when the agent's output reports it. Do not ask for more than one set of samples, or for a split into \
 training and test sets."""
 
 
-class DataProcessingReview(DataModuleReview):
-    accepted: bool = Field(description="Whether the samples, their labels and their annotations fit the spec and the collected files")
-    issues: list[str] = Field(
-        default=[],
-        description="What to fix when the samples are not accepted, each with the files or samples it concerns and what to do",
-    )
-
-
 async def review_processed_data(
     config: DataModuleConfig, spec: DataModuleSpec, reviewer_model: Model, output: AgenticStepOutput,
-) -> DataProcessingReview:
+) -> DataModuleReview:
     review = await run_data_module_review(
         config=config,
         reviewer_model=reviewer_model,
-        review_type=DataProcessingReview,
         system_prompt=REVIEWER_SYSTEM_PROMPT,
         user_prompt=_get_reviewer_prompt(config, spec, output),
         capabilities=create_data_processing_review_capabilities(config),
