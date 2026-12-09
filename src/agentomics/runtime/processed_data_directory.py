@@ -16,7 +16,6 @@ from agentomics.datasets.data_contract import (
 from agentomics.runtime.filesystem import find_symlinks_in_dir
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
-from agentomics.utils.ml_tasks import get_task
 
 
 def initialize_processed_data_directory(config: DataModuleConfig, agent_user: str) -> None:
@@ -37,8 +36,7 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataModule
     ]
     if symlinks:
         raise ValueError(f"The samples and the sample annotations must be files, not symlinks: {symlinks}")
-    labels = load_processed_labels(config)
-    get_task(spec.task_type).validate_processed_labels(labels, spec.classes)
+    labels = validate_and_read_processed_labels(config, spec)
     if not config.sample_annotations_path.is_file():
         raise ValueError(f"{config.sample_annotations_path} does not exist")
     annotations = pd.read_csv(config.sample_annotations_path, dtype=str, keep_default_na=False)
@@ -49,8 +47,27 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataModule
         )
 
 
-def load_processed_labels(config: DataModuleConfig) -> pd.DataFrame:
-    return validate_and_read_labels(config.samples_dir / LABELS_FILE_NAME, LABEL_COLUMN_NAME)
+def validate_and_read_processed_labels(config: DataModuleConfig, spec: DataModuleSpec) -> pd.DataFrame:
+    """Read the labels and check them against the spec: its classes when it lists them, numbers otherwise."""
+    labels = validate_and_read_labels(
+        config.samples_dir / LABELS_FILE_NAME, LABEL_COLUMN_NAME, require_numeric_values=not spec.classes,
+    )
+    if spec.classes:
+        unknown_labels = sorted(set(labels[LABEL_COLUMN_NAME]) - set(spec.classes))
+        if unknown_labels:
+            raise ValueError(
+                f"The labels must be classes of the spec: {spec.classes}. "
+                f"Labels that are not a class: {unknown_labels[:10]} (showing up to 10)"
+            )
+    return labels
+
+
+def summarize_processed_labels(config: DataModuleConfig, spec: DataModuleSpec) -> dict:
+    """Summarize the labels for a reviewer that cannot read every row: the samples of each class of the spec, or the range of the numbers."""
+    labels = validate_and_read_processed_labels(config, spec)[LABEL_COLUMN_NAME]
+    if spec.classes:
+        return labels.value_counts().reindex(spec.classes, fill_value=0).to_dict()
+    return pd.to_numeric(labels).describe().to_dict()
 
 
 def append_data_processing_review(config: DataModuleConfig, review: BaseModel) -> None:

@@ -13,9 +13,13 @@ REGRESSION_SPEC = DataModuleSpec(task_type="regression", description="d", inputs
 
 @pytest.mark.parametrize(
     ("spec", "labels"),
-    [(CLASSIFICATION_SPEC, {"a": "benign", "b": "malignant"}), (REGRESSION_SPEC, {"a": "1.5", "b": "-2"})],
+    [
+        (CLASSIFICATION_SPEC, {"a": "benign", "b": "malignant"}),
+        (CLASSIFICATION_SPEC, {"a": "benign", "b": "benign"}),
+        (REGRESSION_SPEC, {"a": "1.5", "b": "-2"}),
+    ],
 )
-def test_samples_with_labels_that_fit_the_task_are_valid(initialized_data_module_config, spec, labels):
+def test_samples_with_labels_that_fit_the_spec_are_valid(initialized_data_module_config, spec, labels):
     write_processed_data(initialized_data_module_config, labels)
 
     validate_processed_data_directory(initialized_data_module_config, spec)
@@ -24,12 +28,12 @@ def test_samples_with_labels_that_fit_the_task_are_valid(initialized_data_module
 @pytest.mark.parametrize(
     ("spec", "labels", "message"),
     [
-        (CLASSIFICATION_SPEC, {"a": "benign", "b": "benign"}, r"Classes without a sample: \['malignant'\]"),
         (CLASSIFICATION_SPEC, {"a": "benign", "b": "malignant", "c": "unknown"}, r"Labels that are not a class: \['unknown'\]"),
-        (REGRESSION_SPEC, {"a": "1.5", "b": "high", "c": "inf"}, r"Invalid labels: \['high', 'inf'\]"),
+        (REGRESSION_SPEC, {"a": "1.5", "b": "high"}, r"non-numeric label values: \['high'\]"),
+        (REGRESSION_SPEC, {"a": "1.5", "b": "inf"}, r"non-finite label values: \['inf'\]"),
     ],
 )
-def test_labels_that_do_not_fit_the_task_make_the_folder_invalid(initialized_data_module_config, spec, labels, message):
+def test_labels_that_do_not_fit_the_spec_make_the_folder_invalid(initialized_data_module_config, spec, labels, message):
     write_processed_data(initialized_data_module_config, labels)
 
     with pytest.raises(ValueError, match=message):

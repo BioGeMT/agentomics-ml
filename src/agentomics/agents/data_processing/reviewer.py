@@ -9,10 +9,9 @@ from agentomics.agents.data_module_review import DataModuleReview, run_data_modu
 from agentomics.agents.data_processing.capabilities import create_data_processing_review_capabilities
 from agentomics.agents.steps.base import AgenticStepOutput
 from agentomics.runtime.collected_data_directory import dump_manifest, load_manifest
-from agentomics.runtime.processed_data_directory import append_data_processing_review, load_processed_labels
+from agentomics.runtime.processed_data_directory import append_data_processing_review, summarize_processed_labels
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
-from agentomics.utils.ml_tasks import get_task
 
 REVIEWER_SYSTEM_PROMPT = f"""You review the samples another agent built from collected files for a machine-learning \
 task. The agent has to build one set of samples whose labels all mean the same thing. You receive the spec of the \
@@ -53,10 +52,9 @@ async def review_processed_data(
 
 
 def _get_reviewer_prompt(config: DataModuleConfig, spec: DataModuleSpec, output: AgenticStepOutput) -> str:
-    label_summary = get_task(spec.task_type).summarize_processed_labels(load_processed_labels(config))
     return "\n\n".join([
         f"Spec:\n{spec.model_dump_json(indent=2)}",
         f"Manifest:\n{dump_manifest(load_manifest(config))}",
         f"Agent's output:\n{output.model_dump_json(indent=2, exclude={'files_created'})}",
-        f"Summary of the labels:\n{json.dumps(label_summary)}",
+        f"Summary of the labels:\n{json.dumps(summarize_processed_labels(config, spec))}",
     ])

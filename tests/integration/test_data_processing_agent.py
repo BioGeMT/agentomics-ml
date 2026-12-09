@@ -129,9 +129,9 @@ def test_agent_user_can_read_and_cannot_change_the_output_traces_and_reviews_of_
     assert [path.read_bytes() for path in logs] == contents_before
 
 
-def test_samples_without_a_class_of_the_spec_are_not_reviewed(data_module_config_with_collected_file):
+def test_samples_with_a_label_that_is_not_a_class_of_the_spec_are_not_reviewed(data_module_config_with_collected_file):
     config = data_module_config_with_collected_file
-    write_processed_data(config, {"a": "benign", "b": "benign"})
+    write_processed_data(config, {"a": "benign", "b": "unknown"})
 
     with pytest.raises(StepFailed):
         asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, create_model_calling_output_tool(OUTPUT), _create_reviewer_model([True] * (config.max_validation_retries + 1))).run())

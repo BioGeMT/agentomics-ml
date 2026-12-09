@@ -26,11 +26,9 @@ from agentomics.tools.write_python_tool import create_write_python_tool
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
-from agentomics.utils.ml_tasks import get_task
 
 
-def _get_processor_system_prompt(task_type: str) -> str:
-    return f"""You build the samples for a machine-learning task from collected files. The spec below \
+PROCESSOR_SYSTEM_PROMPT = f"""You build the samples for a machine-learning task from collected files. The spec below \
 describes the task.
 The collected data folder holds the files as their sources publish them, in {DataModuleConfig.FILES_DIRNAME}/, and \
 {DataModuleConfig.MANIFEST_FILENAME} lists them with their sources. You can read the collected data folder and \
@@ -46,7 +44,8 @@ Write the samples into your working folder:
 the spec lists. Store tabular samples as one table with a column {ID_COLUMN_NAME}. Store samples that are one file \
 each in one subfolder, with the id as the file name.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} has the columns {ID_COLUMN_NAME} and {LABEL_COLUMN_NAME}, \
-and one row per sample. {get_task(task_type).processed_labels_description()}
+and one row per sample. If the spec lists classes, the labels are those classes, written as the spec writes them. \
+Otherwise the labels are numbers.
 - {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME} has a column {ID_COLUMN_NAME}, one row per sample, and every \
 column that tells which samples are related. These columns are neither inputs of the samples nor derived from their \
 labels. Different records with the same inputs stay separate samples, and one of these columns gives them the same \
@@ -181,6 +180,6 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             max_tool_retries=self.config.max_tool_retries,
             tools=self._create_tools(),
             capabilities=create_data_processing_capabilities(),
-            system_prompt=_get_processor_system_prompt(self.spec.task_type),
+            system_prompt=PROCESSOR_SYSTEM_PROMPT,
             trace_path=get_timestamped_trace_path(self.config.processing_traces_dir, "processing"),
         )
