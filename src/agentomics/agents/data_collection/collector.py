@@ -20,7 +20,8 @@ from agentomics.tools.data_collection.download_file_tool import DownloadDeps, cr
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
 
-COLLECTOR_SYSTEM_PROMPT = f"""You collect public data for a machine-learning task described in the spec below.
+COLLECTOR_SYSTEM_PROMPT = f"""You collect public data for a machine-learning task described in the spec in the user \
+prompt.
 Search the web and read pages to find data that fit the spec. Download the original files, and discard any \
 downloaded file that turns out not to fit. The downloaded files are in {DataModuleConfig.FILES_DIRNAME}/, and \
 {DataModuleConfig.MANIFEST_FILENAME} lists them with their sources; look inside them. Search, read, download and \
