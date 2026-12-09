@@ -83,7 +83,7 @@ def main() -> int:
     arguments = parser.parse_args()
     run_data_module_workflow(
         spec_path=arguments.spec,
-        workspace_dir=arguments.workspace_dir,
+        workspace_dir=arguments.workspace_dir.resolve(),
         provider_name=arguments.provider,
         collector_model_name=arguments.collector_model,
         processor_model_name=arguments.processor_model,

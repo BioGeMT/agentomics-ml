@@ -1,15 +1,14 @@
 import asyncio
 import json
-import os
 import subprocess
 
 import pytest
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from agentomics.agents.data_processing.output import DataProcessingOutput, SampleAnnotationColumn
+from agentomics.agents.data_processing.output import DataProcessingOutput
 from agentomics.agents.data_processing.processor import DataProcessingStep
-from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
+from agentomics.datasets.data_contract import LABELS_FILE_NAME
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.exceptions import StepFailed
@@ -19,6 +18,7 @@ from tests.helpers import (
     create_model_calling_output_tool,
     create_response_calling_output_tool,
     create_reviewer_model,
+    create_symlink_now,
     load_review_verdicts,
     mock_downloads,
     write_processed_data,
@@ -43,11 +43,8 @@ REGRESSION_LABELS = {"a": "1.5", "b": "-2"}
 OUTPUT = DataProcessingOutput(
     sample_definition="One patient, a row of the table.",
     label_definition="The diagnosis column of a.csv.",
-    annotation_columns=[SampleAnnotationColumn(name="source", description="The collected file of the sample.")],
-    files_used=["files/a.csv"],
-    files_not_used=[],
-    records_not_used=[],
-    missing_data=[],
+    annotation_columns="source: the collected file of the sample.",
+    summary="All 2 rows of files/a.csv are samples.",
 )
 
 
@@ -59,12 +56,12 @@ def data_module_config_with_collected_file(initialized_data_module_config, downl
     return initialized_data_module_config
 
 
-def _create_processor_model_linking_a_sample(config) -> FunctionModel:
-    """Create a local model that links a sample to the collected file and then calls the output tool."""
+def _create_processor_model_creating_a_symlink_in_the_work_folder(config) -> FunctionModel:
+    """Create a local model that creates a symlink to the collected file in the work folder and then calls the output tool."""
     def respond(_messages, info: AgentInfo) -> ModelResponse:
-        link = config.samples_dir / INPUT_DIR_NAME / "linked.csv"
+        link = config.processing_work_dir / "linked.csv"
         if not link.is_symlink():
-            os.symlink(config.files_dir / "a.csv", link)
+            create_symlink_now(link, config.files_dir / "a.csv")
         return create_response_calling_output_tool(info, OUTPUT)
 
     return FunctionModel(respond)
@@ -123,24 +120,13 @@ def test_samples_with_a_label_that_is_not_a_class_of_the_spec_are_not_reviewed(d
     assert not config.processing_reviews_path.exists()
 
 
-def test_output_naming_a_file_the_manifest_does_not_record_is_not_reviewed(data_module_config_with_collected_file):
-    config = data_module_config_with_collected_file
-    write_processed_data(config, CLASSIFICATION_LABELS)
-    output = OUTPUT.model_copy(update={"files_used": ["files/other.csv"]})
-
-    with pytest.raises(StepFailed):
-        asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, create_model_calling_output_tool(output), _create_reviewer_model([True] * (config.max_validation_retries + 1))).run())
-
-    assert not config.processing_reviews_path.exists()
-
-
-def test_samples_with_a_symlink_are_not_reviewed(data_module_config_with_collected_file):
+def test_samples_are_not_reviewed_when_the_work_folder_holds_a_symlink(data_module_config_with_collected_file):
     config = data_module_config_with_collected_file
     write_processed_data(config, CLASSIFICATION_LABELS)
     reviewer_model = create_reviewer_model([True] * (config.max_validation_retries + 1))
 
     with pytest.raises(StepFailed):
-        asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, _create_processor_model_linking_a_sample(config), reviewer_model).run())
+        asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, _create_processor_model_creating_a_symlink_in_the_work_folder(config), reviewer_model).run())
 
     assert not config.processing_reviews_path.exists()
 

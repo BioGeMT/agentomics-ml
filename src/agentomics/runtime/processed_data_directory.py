@@ -36,18 +36,20 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataModule
     ]
     if symlinks:
         raise ValueError(f"The samples and the sample annotations must be files, not symlinks: {symlinks}")
-    labels = validate_and_read_processed_labels(config, spec)
+    labels = _validate_and_read_processed_labels(config, spec)
     if not config.sample_annotations_path.is_file():
         raise ValueError(f"{config.sample_annotations_path} does not exist")
-    annotations = pd.read_csv(config.sample_annotations_path, dtype=str, keep_default_na=False)
-    if ID_COLUMN_NAME not in annotations.columns or sorted(annotations[ID_COLUMN_NAME]) != sorted(labels[ID_COLUMN_NAME]):
-        raise ValueError(
-            f"{config.sample_annotations_path} must have a column {ID_COLUMN_NAME} with exactly the ids of "
-            f"{config.samples_dir / LABELS_FILE_NAME}, each once"
-        )
+    input_tables = sorted(path for path in input_dir.iterdir() if path.is_file())
+    for table_path in [*input_tables, config.sample_annotations_path]:
+        table = pd.read_csv(table_path, dtype=str, keep_default_na=False)
+        if ID_COLUMN_NAME not in table.columns or sorted(table[ID_COLUMN_NAME]) != sorted(labels[ID_COLUMN_NAME]):
+            raise ValueError(
+                f"{table_path} must be a CSV table with a column {ID_COLUMN_NAME} that holds exactly the ids of "
+                f"{config.samples_dir / LABELS_FILE_NAME}, each once"
+            )
 
 
-def validate_and_read_processed_labels(config: DataModuleConfig, spec: DataModuleSpec) -> pd.DataFrame:
+def _validate_and_read_processed_labels(config: DataModuleConfig, spec: DataModuleSpec) -> pd.DataFrame:
     """Read the labels and check them against the spec: its classes when it lists them, numbers otherwise."""
     labels = validate_and_read_labels(
         config.samples_dir / LABELS_FILE_NAME, LABEL_COLUMN_NAME, require_numeric_values=not spec.classes,
@@ -64,7 +66,7 @@ def validate_and_read_processed_labels(config: DataModuleConfig, spec: DataModul
 
 def summarize_processed_labels(config: DataModuleConfig, spec: DataModuleSpec) -> dict:
     """Summarize the labels for a reviewer that cannot read every row: the samples of each class of the spec, or the range of the numbers."""
-    labels = validate_and_read_processed_labels(config, spec)[LABEL_COLUMN_NAME]
+    labels = _validate_and_read_processed_labels(config, spec)[LABEL_COLUMN_NAME]
     if spec.classes:
         return labels.value_counts().reindex(spec.classes, fill_value=0).to_dict()
     return pd.to_numeric(labels).describe().to_dict()

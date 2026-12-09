@@ -13,7 +13,6 @@ from agentomics.agents.data_processing.output import DataProcessingOutput
 from agentomics.agents.data_processing.reviewer import review_processed_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
-from agentomics.runtime.collected_data_directory import validate_paths_cover_manifest
 from agentomics.runtime.filesystem import chown_tree_to_root
 from agentomics.runtime.processed_data_directory import (
     initialize_processed_data_directory,
@@ -88,7 +87,6 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
         async def _require_valid_processed_data(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
             try:
                 validate_processed_data_directory(self.config, self.spec)
-                validate_paths_cover_manifest(self.config, [*result.files_used, *(file.path for file in result.files_not_used)])
             except ValueError as error:
                 raise ModelRetry(str(error)) from error
             return result
