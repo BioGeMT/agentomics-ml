@@ -171,16 +171,18 @@ def replace_tool(default_agent_config: Config):
 
 
 @pytest.fixture
-def initialized_data_module_config(tmp_path: Path) -> DataModuleConfig:
+def initialized_data_module_config() -> Iterator[DataModuleConfig]:
     """Create the config of a data module workspace with an initialized collected data folder."""
-    config = DataModuleConfig(
-        workspace_dir=tmp_path,
-        collector_model_name="test-model",
-        processor_model_name="test-model",
-        reviewer_model_name="test-model",
-    )
-    initialize_collected_data_directory(config)
-    return config
+    # In a temporary folder of its own, because the restricted agent cannot enter the folders above pytest's tmp_path.
+    with tempfile.TemporaryDirectory(prefix="agentomics-test-") as directory:
+        config = DataModuleConfig(
+            workspace_dir=Path(directory),
+            collector_model_name="test-model",
+            processor_model_name="test-model",
+            reviewer_model_name="test-model",
+        )
+        initialize_collected_data_directory(config)
+        yield config
 
 
 @pytest.fixture

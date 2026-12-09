@@ -103,8 +103,6 @@ def test_agent_user_can_read_and_cannot_change_the_output_traces_and_reviews_of_
     config = data_module_config_with_collected_file
     write_processed_data(config, CLASSIFICATION_LABELS)
     asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, create_model_calling_output_tool(OUTPUT), create_reviewer_model([True])).run())
-    # The agent user must reach the workspace, so that a refused change comes from the processed data folder itself.
-    subprocess.run(["chmod", "o+x", *map(str, config.workspace_dir.parents)], check=True)
     logs = [config.processed_data_dir / DataProcessingStep.output_filename, *config.processing_traces_dir.iterdir(), config.processing_reviews_path]
     contents_before = [path.read_bytes() for path in logs]
 
