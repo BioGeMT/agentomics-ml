@@ -96,7 +96,9 @@ new_samples/
 For a conditional generation run, `--input` is a split folder with
 `input/requests.jsonl` and, for metrics, `references.jsonl` (see
 [Conditional Generation Datasets](datasets.md#conditional-generation-datasets)),
-and the predictions are written as JSON Lines.
+and the predictions are written as JSON Lines. File-backed prediction records
+contain a `path` relative to the output manifest. Keep the payload directory
+alongside the manifest when moving or saving the results.
 
 For both shapes, `input/` must match the training split's top-level structure and
 carry the sample IDs the generated `inference.py` expects (a CSV without an `id`

@@ -123,13 +123,15 @@ def test_predictions_must_follow_the_output_schema(tmp_path):
 def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
     split = tmp_path / "test"
     write_jsonl(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
-    write_jsonl(split / "references.jsonl", [{"id": "r", "request_id": "a", "value": "answer"}])
+    write_jsonl(split / "references.jsonl", [{"id": "r", "request_id": "a", "path": "target.bin"}])
+    (split / "target.bin").write_bytes(b"target")
     predictions = tmp_path / "predictions.jsonl"
-    write_jsonl(predictions, [{"id": "p", "request_id": "a", "value": "answer"}])
+    write_jsonl(predictions, [{"id": "p", "request_id": "a", "path": "sample.bin"}])
+    (tmp_path / "sample.bin").write_bytes(b"sample")
     scored = []
 
     def score(batch, samples):
-        scored.append((set(batch.references), set(samples)))
+        scored.append((batch.references["r"].path.read_bytes(), samples["p"].path.read_bytes()))
         return {"SCORE": 0.5}
 
     scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, lambda batch: None)
@@ -137,4 +139,17 @@ def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
     with patch.dict(GENERATION_SCORERS, {"example": scorer}):
         assert resolve_val_metric(TASK.name, None, metadata) == "SCORE"
         assert TASK.score_predictions(split, predictions, metadata) == {"SCORE": 0.5}
-    assert scored == [({"r"}, {"p"})]
+    assert scored == [(b"target", b"sample")]
+    with pytest.raises(ValueError, match="exact_match requires inline"):
+        TASK.score_predictions(split, predictions, PREPARED_METADATA)
+
+
+def test_file_backed_prediction_is_not_a_json_null(tmp_path):
+    split = tmp_path / "test"
+    write_jsonl(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
+    predictions = tmp_path / "predictions.jsonl"
+    write_jsonl(predictions, [{"id": "p", "request_id": "a", "path": "sample.bin"}])
+    (tmp_path / "sample.bin").write_bytes(b"sample")
+
+    with pytest.raises(ValueError, match="must have an inline value to satisfy output_schema"):
+        TASK.validate_predictions(split, predictions, {**PREPARED_METADATA, "output_schema": {"type": "null"}})

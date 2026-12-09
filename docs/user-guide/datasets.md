@@ -223,17 +223,19 @@ of its request and a `value`:
 {"id": "q1-reference", "request_id": "q1", "value": "5"}
 ```
 
-Each value is any JSON value, written inline. Instead of a `value`, a request
-can give the `path` of a file inside `input/`, such as an image, relative to
-`input/`:
+Each record can contain an inline JSON `value` or a `path` to a file relative
+to its manifest. Request files live inside `input/`. Reference files live
+inside the split directory, outside `input/`. For example, a request can point
+to an image:
 
 ```text
 {"id": "q2", "path": "images/q2.png"}
 ```
 
-When Agentomics writes a split, it copies only the files that the split's
-requests point to. The model writes `predictions.jsonl` in the same form as the
-references, with one record for each output and every value inline.
+When Agentomics writes a split, it copies only the files referenced by its
+selected requests and references. The model writes `predictions.jsonl` in the
+same form as the references, with one record for each output. Both
+`exact_match` and `output_schema` require inline prediction values.
 
 `metadata.json` must name the task type and the scorer in `task_metadata`:
 

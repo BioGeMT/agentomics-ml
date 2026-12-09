@@ -1,4 +1,6 @@
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import shutil
 from pathlib import Path
@@ -200,6 +202,15 @@ class MLTask(ABC):
         message that tells the author of the inference script what to fix.
         """
         raise NotImplementedError
+
+    @contextmanager
+    def stage_prediction_output(self, output_path: Path) -> Iterator[Path]:
+        """Yield the script's output path and publish any artifacts on successful exit."""
+        yield output_path
+
+    def private_reference_paths(self, references_path: Path) -> tuple[Path, ...]:
+        """Return the files that must be kept outside inference mounts."""
+        return (references_path,)
 
     def save_references(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> None:
         """Optional: save the references that the final report plots for a test split.

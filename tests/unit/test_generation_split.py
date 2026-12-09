@@ -38,14 +38,29 @@ def test_split_keeps_only_the_selected_requests_their_files_and_their_references
     for name in ("a", "b"):
         (source / f"input/images/{name}.png").write_bytes(name.encode())
     write_jsonl(source / "references.jsonl", [
-        {"id": "1", "request_id": "a", "value": [1]},
-        {"id": "2", "request_id": "b", "value": [2]},
+        {"id": "1", "request_id": "a", "path": "targets/a.bin"},
+        {"id": "2", "request_id": "b", "path": "targets/b.bin"},
+        {"id": "3", "request_id": "b", "value": [2]},
     ])
+    (source / "targets").mkdir()
+    for name in ("a", "b"):
+        (source / f"targets/{name}.bin").write_bytes(name.encode())
 
     write_generation_split(read_generation_split(source), {"b"}, tmp_path / "validation")
 
     subset = read_generation_split(tmp_path / "validation")
     assert set(subset.requests) == {"b"}
-    assert set(subset.references) == {"2"}
+    assert set(subset.references) == {"2", "3"}
     assert sorted(path.name for path in (tmp_path / "validation/input/images").iterdir()) == ["b.png"]
     assert (tmp_path / "validation/input/images/b.png").read_bytes() == b"b"
+    assert sorted(path.name for path in (subset.directory / "targets").iterdir()) == ["b.bin"]
+    assert (subset.directory / subset.references["2"].path).read_bytes() == b"b"
+
+
+def test_reference_payload_must_stay_outside_input(tmp_path):
+    write_jsonl(tmp_path / "input/requests.jsonl", [{"id": "a", "value": "input"}])
+    (tmp_path / "input/answer.bin").write_bytes(b"answer")
+    write_jsonl(tmp_path / "references.jsonl", [{"id": "r", "request_id": "a", "path": "input/answer.bin"}])
+
+    with pytest.raises(ValueError, match="reference payloads must stay outside input/"):
+        read_generation_split(tmp_path)

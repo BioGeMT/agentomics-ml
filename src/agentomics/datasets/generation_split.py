@@ -68,9 +68,27 @@ def read_generation_split(directory: Path) -> GenerationSplit:
         raise ValueError(f"{references_path}: reference manifest must be a regular file")
     if not references_path.is_file():
         raise ValueError(f"{references_path}: required reference manifest is missing or is not a file")
-    references = read_manifest(references_path)
+    references = read_generation_references(references_path)
     validate_request_links(requests, references)
     return GenerationSplit(directory, requests, references)
+
+
+def read_generation_references(path: Path) -> dict[str, ManifestRecord]:
+    references = read_manifest(path, allow_file_payloads=True)
+    input_dir = path.parent / INPUT_DIR_NAME
+    for record in references.values():
+        if record.path is not None and (
+            record.path.is_relative_to(INPUT_DIR_NAME)
+            or (path.parent / record.path).resolve().is_relative_to(input_dir.resolve())
+        ):
+            raise ValueError(f"{path}: reference payloads must stay outside input/: {record.path}")
+    return references
+
+
+def _copy_payloads(records: list[ManifestRecord], source: Path, destination: Path) -> None:
+    for path in {record.path for record in records if record.path is not None}:
+        (destination / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / path, destination / path)
 
 
 def write_generation_split(source: GenerationSplit, request_ids: set[str], destination: Path) -> None:
@@ -80,11 +98,10 @@ def write_generation_split(source: GenerationSplit, request_ids: set[str], desti
     input_dir = destination / INPUT_DIR_NAME
     input_dir.mkdir(parents=True)
     requests = [record for record in source.requests.values() if record.id in request_ids]
-    for path in {record.path for record in requests if record.path is not None}:
-        (input_dir / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source.directory / INPUT_DIR_NAME / path, input_dir / path)
+    _copy_payloads(requests, source.directory / INPUT_DIR_NAME, input_dir)
     write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
     references = [record for record in source.references.values() if record.request_id in request_ids]
+    _copy_payloads(references, source.directory, destination)
     write_manifest(destination / REFERENCES_FILE_NAME, references)
 
 

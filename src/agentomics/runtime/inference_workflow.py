@@ -63,21 +63,22 @@ def _run_single_inference(arguments: Namespace) -> None:
             environment["CUDA_VISIBLE_DEVICES"] = ""
 
         print("Running inference")
-        run_inference_script(
-            env_path=environment_path,
-            script_path=inference_script,
-            input_path=input_split / INPUT_DIR_NAME,
-            output_path=arguments.output,
-            artifacts_dir=artifacts_path,
-            check=True,
-            capture_output=False,
-            environment=environment,
-        )
-        if not arguments.output.is_file():
-            raise FileNotFoundError(
-                f"Inference completed without creating the prediction output: {arguments.output}"
+        with task.stage_prediction_output(arguments.output) as staged_output:
+            run_inference_script(
+                env_path=environment_path,
+                script_path=inference_script,
+                input_path=input_split / INPUT_DIR_NAME,
+                output_path=staged_output,
+                artifacts_dir=artifacts_path,
+                check=True,
+                capture_output=False,
+                environment=environment,
             )
-        task.validate_predictions(input_split, arguments.output, config.task_metadata)
+            if not staged_output.is_file():
+                raise FileNotFoundError(
+                    f"Inference completed without creating the prediction output: {arguments.output}"
+                )
+            task.validate_predictions(input_split, staged_output, config.task_metadata)
         print("Inference done")
         restore_host_ownership(arguments.output)
 

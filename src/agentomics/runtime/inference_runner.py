@@ -4,6 +4,7 @@ from pathlib import Path
 
 from agentomics.runtime.evaluate_result import get_metrics
 from agentomics.utils.ml_tasks import get_task
+from agentomics.utils.ml_tasks.base import MLTask
 from agentomics.runtime.conda_utils import run_python_in_environment
 from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.exceptions import AgentScriptFailed
@@ -38,18 +39,24 @@ def run_inference_on_split(
     conda_env_path: Path,
     inference_script_path: Path,
     training_artifacts_dir: Path,
+    task: MLTask,
 ):
     input_path = split_path / INPUT_DIR_NAME
     if not input_path.is_dir():
         raise FileNotFoundError(f"Split input folder not found at {input_path}")
     remove_path(output_path)
-    return run_inference_script(
-        env_path=conda_env_path,
-        script_path=inference_script_path,
-        input_path=input_path,
-        output_path=output_path,
-        artifacts_dir=training_artifacts_dir,
-    )
+    with task.stage_prediction_output(output_path) as staged_output:
+        result = run_inference_script(
+            env_path=conda_env_path,
+            script_path=inference_script_path,
+            input_path=input_path,
+            output_path=staged_output,
+            artifacts_dir=training_artifacts_dir,
+        )
+        if result.returncode != 0 and staged_output != output_path:
+            if staged_output.is_file() or staged_output.is_symlink():
+                staged_output.unlink()
+    return result
 
 def compute_metrics(
     results_file: Path, split_dir: Path, task_type: str, evaluation_stage: str, task_metadata: dict,

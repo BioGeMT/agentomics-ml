@@ -100,7 +100,9 @@ def _run_inference_with_resolved_paths(
             split_dir = task.prepare_inference_split(
                 arguments.input_path, Path(staging_directory), config.task_metadata, label_column=arguments.label_col,
             )
-            score = _validate_references_for_scoring(arguments, split_dir / task.reference_filename, require_evaluation)
+            references = split_dir / task.reference_filename
+            private_paths = task.private_reference_paths(references) if references.is_file() else ()
+            score = _validate_references_for_scoring(arguments, references, private_paths, require_evaluation)
         except (OSError, ValueError) as error:
             print(f"Error: {error}", file=sys.stderr)
             return 1
@@ -121,7 +123,9 @@ def _run_inference_with_resolved_paths(
         return 0 if 0 in results else 1
 
 
-def _validate_references_for_scoring(arguments: argparse.Namespace, references: Path, require_evaluation: bool) -> bool:
+def _validate_references_for_scoring(
+    arguments: argparse.Namespace, references: Path, private_paths: tuple[Path, ...], require_evaluation: bool,
+) -> bool:
     """Check that the inference container cannot read the references, and return whether there are any to score."""
     if not references.is_file():
         if require_evaluation:
@@ -131,7 +135,7 @@ def _validate_references_for_scoring(arguments: argparse.Namespace, references: 
     if arguments.artifacts_dir is not None:
         exposed_roots.append(arguments.artifacts_dir)
     # The --input path holds the references too, when they come from a file that the task converted.
-    for private_path in (references, arguments.input_path):
+    for private_path in (*private_paths, arguments.input_path):
         if any(private_path.resolve().is_relative_to(root.resolve()) for root in exposed_roots):
             raise ValueError(f"Keep {private_path} outside input/, --agent-dir, --artifacts-dir and the --output folder")
     return True

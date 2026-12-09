@@ -44,6 +44,8 @@ def validate_output_values(records: Iterable[ManifestRecord], metadata: dict) ->
     # Resolve local schema references without retrieving external schemas.
     validator = Draft202012Validator(schema, registry=Registry())
     for record in records:
+        if record.path is not None:
+            raise ValueError(f"sample {record.id!r} must have an inline value to satisfy output_schema")
         try:
             validator.validate(record.value)
         except ValidationError as error:

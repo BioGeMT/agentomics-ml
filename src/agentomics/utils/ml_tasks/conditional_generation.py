@@ -1,7 +1,10 @@
 from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
+import shutil
+import tempfile
 
 from agentomics.datasets.data_contract import INPUT_DIR_NAME, TRAIN_SPLIT, VALIDATION_SPLIT, validate_input_structure
 from agentomics.datasets.generation_manifest import (
@@ -12,22 +15,27 @@ from agentomics.datasets.generation_manifest import (
     output_count,
     read_manifest,
     validate_output_counts,
+    write_manifest,
 )
 from agentomics.datasets.generation_output_schema import validate_output_requirements, validate_output_values
 from agentomics.datasets.generation_split import (
     GenerationSplit,
+    read_generation_references,
     read_generation_requests,
     read_generation_split,
     read_request_selection,
     replace_with_generation_splits,
     request_selection_instructions,
 )
+from agentomics.runtime.filesystem import restore_host_ownership
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
 
 @dataclass(frozen=True)
 class GenerationScorer:
+    """Score records with file paths resolved against their respective manifests."""
+
     default_metric: str
     metrics: dict[str, Metric]
     score: Callable[[GenerationSplit, dict[str, ManifestRecord]], dict[str, float]]
@@ -52,6 +60,8 @@ def _json_equal(left: object, right: object) -> bool:
 
 
 def _exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord]) -> float:
+    if any(record.path is not None for records in (split.references, predictions) for record in records.values()):
+        raise ValueError("exact_match requires inline reference and prediction values")
     references = defaultdict(list)
     for record in split.references.values():
         references[record.request_id].append(record.value)
@@ -114,7 +124,7 @@ class ConditionalGenerationTask(MLTask):
     def _read_predictions(
         self, requests: dict[str, ManifestRecord], predictions_path: Path, task_metadata: dict,
     ) -> dict[str, ManifestRecord]:
-        predictions = read_manifest(predictions_path)
+        predictions = read_manifest(predictions_path, allow_file_payloads=True)
         validate_output_counts(requests, predictions, task_metadata["output_count"])
         validate_output_values(predictions.values(), task_metadata)
         return predictions
@@ -151,9 +161,50 @@ class ConditionalGenerationTask(MLTask):
     def validate_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> None:
         self._read_predictions(read_generation_requests(split_dir / INPUT_DIR_NAME), predictions_path, task_metadata)
 
+    @contextmanager
+    def stage_prediction_output(self, output_path: Path) -> Iterator[Path]:
+        with tempfile.TemporaryDirectory(dir=output_path.parent) as directory:
+            staged = Path(directory) / output_path.name
+            yield staged
+            if staged.is_symlink():
+                raise ValueError(f"{staged}: prediction manifest must be a regular file")
+            if not staged.is_file():
+                return
+
+            records = read_manifest(staged, allow_file_payloads=True)
+            payloads = {record.path for record in records.values() if record.path is not None}
+            if not payloads:
+                staged.replace(output_path)
+                return
+
+            payload_dir = Path(tempfile.mkdtemp(prefix=f"{output_path.stem}_files_", dir=output_path.parent))
+            try:
+                for path in payloads:
+                    destination = payload_dir / path
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(staged.parent / path, destination)
+                write_manifest(staged, [
+                    record if record.path is None else replace(record, path=Path(payload_dir.name) / record.path)
+                    for record in records.values()
+                ])
+                restore_host_ownership(payload_dir)
+                staged.replace(output_path)
+            except BaseException:
+                shutil.rmtree(payload_dir)
+                raise
+
+    def private_reference_paths(self, references_path: Path) -> tuple[Path, ...]:
+        return (references_path, *(
+            references_path.parent / record.path
+            for record in read_generation_references(references_path).values()
+            if record.path is not None
+        ))
+
     def score_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> dict[str, float]:
         split = self._validate_split(split_dir, task_metadata)
         predictions = self._read_predictions(split.requests, predictions_path, task_metadata)
+        split = replace(split, references=_resolve_payload_paths(split.references, split_dir))
+        predictions = _resolve_payload_paths(predictions, predictions_path.parent)
         return self._get_scorer(task_metadata).score(split, predictions)
 
     def count_split_samples(self, split_dir: Path) -> int | None:
@@ -187,8 +238,8 @@ class ConditionalGenerationTask(MLTask):
         return (
             f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and {self.reference_filename} "
             f"alongside {INPUT_DIR_NAME}/. "
-            "Reference samples link to requests by request_id. Each record stores its JSON value inline, "
-            f"except that a request may instead give the path of a file relative to {INPUT_DIR_NAME}/."
+            "Reference samples link to requests by request_id. A record can store a JSON value inline "
+            "or a file path relative to its manifest. Reference files must stay outside input/."
         )
 
     def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
@@ -203,13 +254,26 @@ class ConditionalGenerationTask(MLTask):
 
     def inference_output_description(self, metadata: dict) -> str:
         constraints = {key: value for key, value in metadata.items() if key.startswith("output_") and key != "output_count"}
+        payload_instructions = (
+            "Store each generated sample inline as a JSON value."
+            if metadata.get("scorer") == "exact_match" or "output_schema" in metadata else
+            "Store each generated sample as an inline JSON value or a path relative to the prediction manifest. "
+            "Write payload files into the manifest directory or one of its subdirectories."
+        )
         return (
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
             f"Read request IDs from {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and honor each request's output_count, "
-            f"using {metadata['output_count']} as the default. Store each generated sample "
-            "inline as a JSON value."
+            f"using {metadata['output_count']} as the default. "
+            + payload_instructions
             + (f" Follow these output constraints: {constraints}." if constraints else "")
         )
 
     def validate_collection_classes(self, classes: list[str] | None) -> None:
         raise ValueError("Data collection does not support conditional generation datasets")
+
+
+def _resolve_payload_paths(records: dict[str, ManifestRecord], directory: Path) -> dict[str, ManifestRecord]:
+    return {
+        key: record if record.path is None else replace(record, path=(directory / record.path).resolve())
+        for key, record in records.items()
+    }

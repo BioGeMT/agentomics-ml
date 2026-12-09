@@ -1,4 +1,5 @@
 import os
+from argparse import Namespace
 from pathlib import Path
 import re
 from unittest.mock import patch
@@ -6,9 +7,11 @@ from unittest.mock import patch
 import pytest
 
 from agentomics.cli.inference import build_parser, run_inference_in_docker
+from agentomics.datasets.generation_manifest import read_manifest
+from agentomics.runtime.inference_workflow import run_inference_workflow
 from agentomics.runtime.read_write_utils import save_config_to_file
 from agentomics.utils.ml_tasks import get_task
-from tests.helpers import write_split_folder
+from tests.helpers import write_jsonl, write_split_folder
 
 
 @pytest.mark.parametrize(
@@ -104,3 +107,63 @@ def test_inference_refuses_references_that_the_model_container_could_read(infere
         assert run_inference_in_docker(arguments) == 1
         docker.assert_not_called()
     assert "outside input/, --agent-dir, --artifacts-dir and the --output folder" in capsys.readouterr().err
+
+
+def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_factory, capsys):
+    config = config_factory(task_type="conditional_generation", task_metadata={"scorer": "exact_match"})
+    save_config_to_file(config)
+    split = tmp_path / "test"
+    _write_split(split, "conditional_generation")
+    output_dir = split / "files"
+    output_dir.mkdir()
+    (output_dir / "target.bin").write_bytes(b"target")
+    write_jsonl(split / "references.jsonl", [{"id": "r", "request_id": "a", "path": "files/target.bin"}])
+    arguments = build_parser().parse_args([
+        "--agent-dir", config.workspace_dir, "--input", str(split),
+        "--output", str(output_dir / "predictions.jsonl"),
+    ])
+    with patch("agentomics.cli.inference.run_python_in_docker", return_value=0) as docker:
+        assert run_inference_in_docker(arguments) == 1
+        docker.assert_not_called()
+    assert "target.bin outside input/" in capsys.readouterr().err
+
+
+def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, config_factory, monkeypatch):
+    config = config_factory(
+        task_type="conditional_generation", task_metadata={"scorer": "exact_match", "output_count": 1},
+    )
+    save_config_to_file(config)
+    iteration = Path("run/iteration_1")
+    script = Path(config.workspace_dir) / iteration / "model_inference/inference.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.touch()
+    guesses = tmp_path / "predictions.jsonl"
+
+    def generate(*, input_path, output_path, **kwargs):
+        request_id, = read_manifest(input_path / "requests.jsonl", requests=True)
+        if request_id != "missing":
+            (output_path.parent / "result.bin").write_text(request_id, encoding="utf-8")
+        write_jsonl(output_path, [{"id": "p", "request_id": request_id, "path": "result.bin"}])
+
+    monkeypatch.setattr("agentomics.runtime.inference_workflow.restore_iteration_environment", lambda *args: tmp_path)
+    monkeypatch.setattr("agentomics.runtime.inference_workflow.run_inference_script", generate)
+    payloads = []
+    for request_id in ("first", "second", "missing"):
+        split = tmp_path / request_id
+        write_jsonl(split / "input/requests.jsonl", [{"id": request_id, "value": "input"}])
+        arguments = Namespace(
+            agent_dir=Path(config.workspace_dir), input_path=split, output=guesses,
+            iteration_dir=iteration, artifacts_dir=None, all_iterations=False, cpu_only=True,
+        )
+        if request_id == "missing":
+            with pytest.raises(ValueError, match="path must name a file"):
+                run_inference_workflow(arguments)
+            assert not guesses.exists()
+            continue
+        run_inference_workflow(arguments)
+        record = read_manifest(guesses, allow_file_payloads=True)["p"]
+        assert record.request_id == request_id
+        payloads.append(guesses.parent / record.path)
+
+    assert payloads[0] != payloads[1]
+    assert [path.read_text(encoding="utf-8") for path in payloads] == ["first", "second"]

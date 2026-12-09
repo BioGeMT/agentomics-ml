@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import os
+from tempfile import TemporaryDirectory
 import traceback
 from pathlib import Path
 
@@ -17,7 +18,6 @@ from agentomics.datasets.data_contract import (
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
 from agentomics.agents.steps.data_split import DataSplitStep
 from agentomics.agents.steps.model_training import ModelTrainingStep
-from agentomics.runtime.filesystem import remove_path
 from agentomics.runtime.inference_runner import compute_metrics, run_inference_on_split
 from agentomics.runtime.read_write_utils import (
     does_file_contain_iteration_pattern,
@@ -128,31 +128,36 @@ class ModelInferenceStep(AgentomicsAgenticStep):
         evaluation_stage = "dry_run"
         split_path = Path(data_split.mini_train_path)
         task = get_task(self.config.task_type)
-        output_path = self.config.current_step_dir / task.evaluation_filename(evaluation_stage)
-        inference_result = run_inference_on_split(
-            split_path=split_path,
-            output_path=output_path,
-            conda_env_path=self.config.shared_environment_path,
-            inference_script_path=self.config.current_step_dir / "inference.py",
-            training_artifacts_dir=Path(model_training.path_to_artifacts_dir),
-        )
-        if inference_result.returncode != 0:
-            print("DRY RUN EVAL FAIL during inference:", inference_result.stderr)
-            message = collapse_repeated_lines(f"Inference script validation failed: {str(inference_result)}")
-            raise ModelRetry(concise_output(message))
-        if not output_path.is_file():
-            inference_summary = concise_output(collapse_repeated_lines(str(inference_result)))
-            raise ModelRetry(f"Inference doesn't produce predictions. Stderr/stdout: {inference_summary}")
-        try:
-            task.validate_predictions(split_path, output_path, self.config.task_metadata)
-        except ValueError as error:
-            raise ModelRetry(str(error)) from error
-        self._compute_dry_run_metrics(
-            output_path=output_path,
-            split_dir=split_path,
-            task_type=dataset_metadata["task_type"],
-            evaluation_stage=evaluation_stage,
-        )
+        with TemporaryDirectory(dir=self.config.current_step_dir) as directory:
+            output_path = Path(directory) / task.evaluation_filename(evaluation_stage)
+            try:
+                inference_result = run_inference_on_split(
+                    split_path=split_path,
+                    output_path=output_path,
+                    conda_env_path=self.config.shared_environment_path,
+                    inference_script_path=self.config.current_step_dir / "inference.py",
+                    training_artifacts_dir=Path(model_training.path_to_artifacts_dir),
+                    task=task,
+                )
+            except ValueError as error:
+                raise ModelRetry(str(error)) from error
+            if inference_result.returncode != 0:
+                print("DRY RUN EVAL FAIL during inference:", inference_result.stderr)
+                message = collapse_repeated_lines(f"Inference script validation failed: {str(inference_result)}")
+                raise ModelRetry(concise_output(message))
+            if not output_path.is_file():
+                inference_summary = concise_output(collapse_repeated_lines(str(inference_result)))
+                raise ModelRetry(f"Inference doesn't produce predictions. Stderr/stdout: {inference_summary}")
+            try:
+                task.validate_predictions(split_path, output_path, self.config.task_metadata)
+            except ValueError as error:
+                raise ModelRetry(str(error)) from error
+            self._compute_dry_run_metrics(
+                output_path=output_path,
+                split_dir=split_path,
+                task_type=dataset_metadata["task_type"],
+                evaluation_stage=evaluation_stage,
+            )
         print("DRY RUN EVAL SUCCESS")
 
     def _compute_dry_run_metrics(
@@ -170,8 +175,6 @@ class ModelInferenceStep(AgentomicsAgenticStep):
                 evaluation_stage=evaluation_stage,
                 task_metadata=self.config.task_metadata,
             )
-            # TODO should this be in finally?
-            remove_path(output_path)
         except Exception:
             message = concise_output(collapse_repeated_lines(f"FAIL DURING DRY RUN METRICS COMPUTATION. {traceback.format_exc()}"))
             print(message)

@@ -109,6 +109,7 @@ class ValidationEvaluationStep(AgentomicsStep):
                     conda_env_path=conda_env_path,
                     inference_script_path=inference_script_path,
                     training_artifacts_dir=training_artifacts_dir,
+                    task=task,
                 )
                 if result.returncode != 0:
                     raise AgentScriptFailed(f"Inference on {evaluation_stage} failed: {str(result)}")
@@ -125,7 +126,7 @@ class ValidationEvaluationStep(AgentomicsStep):
                         for metric_name, metric_value in evaluation_metrics.items()
                     }
                 )
-            except AgentScriptFailed:
+            except (AgentScriptFailed, ValueError):
                 exception_trace = traceback.format_exc()
                 print(f"{evaluation_stage.title()} inference failed:\n", exception_trace)
                 #TODO consider passing this to the iteration-planning step instead of failing whole iteration
