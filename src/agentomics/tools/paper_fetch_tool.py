@@ -4,7 +4,7 @@ import asyncio
 import json
 import os
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -134,7 +134,7 @@ async def download_papers_detailed(
     target_readable_papers: int | None = None,
     deadline: float | None = None,
     pdf_is_readable: Callable[[Path], bool] | None = None,
-    request_hook: Callable[[httpx.Request], Any] | None = None,
+    request_hook: Callable[[httpx.Request], Awaitable[None]] | None = None,
 ) -> list[PaperDownloadResult]:
     destination.mkdir(parents=True, exist_ok=True)
 
@@ -165,7 +165,18 @@ async def download_papers_detailed(
             for paper, _ in papers_to_download
             if paper.paper_id not in supplied_metadata
         ]
-        fetched_metadata = await _get_semantic_scholar_metadata(client, missing_metadata_ids)
+        if deadline is None:
+            fetched_metadata = await _get_semantic_scholar_metadata(client, missing_metadata_ids)
+        elif missing_metadata_ids and time.monotonic() < deadline:
+            try:
+                fetched_metadata = await asyncio.wait_for(
+                    _get_semantic_scholar_metadata(client, missing_metadata_ids),
+                    timeout=_remaining_timeout(timeout, deadline),
+                )
+            except asyncio.TimeoutError:
+                fetched_metadata = {}
+        else:
+            fetched_metadata = {}
         resolved_metadata = {**fetched_metadata, **supplied_metadata}
 
         results_by_paper_id = dict(cached_results)
@@ -248,8 +259,13 @@ async def download_papers_detailed(
                 )
                 readable_count += 1
                 break
-            else:
-                failure_reason = "no_pdf_url" if not candidates else _summarize_attempts(attempts)
+            if paper.paper_id not in results_by_paper_id:
+                if attempts and attempts[-1].result == "time_budget":
+                    failure_reason = "time_budget"
+                elif not candidates:
+                    failure_reason = "no_pdf_url"
+                else:
+                    failure_reason = _summarize_attempts(attempts)
                 results_by_paper_id[paper.paper_id] = PaperDownloadResult(
                     paper=paper,
                     file_path=None,
