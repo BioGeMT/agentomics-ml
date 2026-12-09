@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel, Field
-from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai import ModelRetry, RunContext, Tool
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
@@ -19,7 +19,10 @@ from agentomics.runtime.processed_data_directory import (
     initialize_processed_data_directory,
     validate_processed_data_directory,
 )
-from agentomics.tools.data_module_tools import create_code_tools
+from agentomics.tools.bash_tool import create_bash_tool
+from agentomics.tools.replace_tool import create_replace_tool
+from agentomics.tools.run_python_tool import create_run_python_tool
+from agentomics.tools.write_python_tool import create_write_python_tool
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
@@ -148,6 +151,26 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             f"Working folder: {self.config.processing_work_dir}"
         )
 
+    def _create_tools(self) -> list[Tool]:
+        work_dir = self.config.processing_work_dir
+        return [
+            create_bash_tool(
+                working_dir=work_dir,
+                environment_path=self.config.agent_environment_path,
+                agent_user=Config.AGENT_USER,
+                timeout=self.config.bash_tool_timeout,
+            ),
+            create_write_python_tool(working_dir=work_dir),
+            create_run_python_tool(
+                working_dir=work_dir,
+                scripts_dir=work_dir,
+                environment_path=self.config.agent_environment_path,
+                agent_user=Config.AGENT_USER,
+                timeout=self.config.run_python_tool_timeout,
+            ),
+            create_replace_tool(working_dir=work_dir),
+        ]
+
     async def _execute(self) -> AgenticStepOutput:
         return await self.run_agent_step(
             user_prompt=self._build_user_prompt(),
@@ -156,7 +179,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             max_steps=self.config.max_steps,
             max_validation_retries=self.config.max_validation_retries,
             max_tool_retries=self.config.max_tool_retries,
-            tools=create_code_tools(self.config, self.config.processing_work_dir),
+            tools=self._create_tools(),
             capabilities=create_data_processing_capabilities(),
             system_prompt=_get_processor_system_prompt(self.spec.task_type),
             trace_path=get_timestamped_trace_path(self.config.processing_traces_dir, "processing"),
