@@ -8,11 +8,11 @@ import pytest
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_processing.processor import DataProcessingOutput, DataProcessingStep, SampleAnnotationColumn
 from agentomics.agents.data_processing.reviewer import DataProcessingReview
 from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
 from agentomics.utils.config import Config
+from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.exceptions import StepFailed
 from tests.helpers import (
     create_download_context,
@@ -24,7 +24,7 @@ from tests.helpers import (
 )
 
 URL = "https://example.org"
-CLASSIFICATION_SPEC = DataCollectionSpec(
+CLASSIFICATION_SPEC = DataModuleSpec(
     task_type="classification",
     description="Predict a binary label.",
     inputs=["measurements"],
@@ -32,7 +32,7 @@ CLASSIFICATION_SPEC = DataCollectionSpec(
     classes=["benign", "malignant"],
 )
 CLASSIFICATION_LABELS = {"a": "benign", "b": "malignant"}
-REGRESSION_SPEC = DataCollectionSpec(
+REGRESSION_SPEC = DataModuleSpec(
     task_type="regression",
     description="Predict a number.",
     inputs=["measurements"],

@@ -1,14 +1,14 @@
 import pytest
 
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.runtime.processed_data_directory import validate_processed_data_directory
+from agentomics.utils.data_module_spec import DataModuleSpec
 from tests.helpers import write_processed_data
 
-CLASSIFICATION_SPEC = DataCollectionSpec(
+CLASSIFICATION_SPEC = DataModuleSpec(
     task_type="classification", description="d", inputs=["i"], label="l", classes=["benign", "malignant"],
 )
-REGRESSION_SPEC = DataCollectionSpec(task_type="regression", description="d", inputs=["i"], label="l")
+REGRESSION_SPEC = DataModuleSpec(task_type="regression", description="d", inputs=["i"], label="l")
 
 
 @pytest.mark.parametrize(

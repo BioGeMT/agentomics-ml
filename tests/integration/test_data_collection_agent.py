@@ -10,11 +10,11 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agentomics.agents.data_collection.collector import DataCollectionOutput, DataCollectionStep
 from agentomics.agents.data_collection.reviewer import DataCollectionReview
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.runtime.collected_data_directory import load_manifest
 from agentomics.tools import web_fetch_tool
 from agentomics.tools.web_fetch_tool import create_web_fetch_tool
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.exceptions import StepFailed
 from tests.helpers import (
     create_download_context,
@@ -25,7 +25,7 @@ from tests.helpers import (
 
 SUMMARY = "Measurements from one source, with the documentation that describes them."
 URL = "https://example.org"
-SPEC = DataCollectionSpec(
+SPEC = DataModuleSpec(
     task_type="classification",
     description="Predict a binary label.",
     inputs=["measurements"],

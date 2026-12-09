@@ -7,7 +7,6 @@ from pydantic_ai.models import Model
 
 from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.runtime.collected_data_directory import (
     append_data_collection_review,
@@ -16,6 +15,7 @@ from agentomics.runtime.collected_data_directory import (
     load_manifest,
 )
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 
 
 class DataCollectionReview(DataModuleReview):
@@ -30,7 +30,7 @@ class DataCollectionReview(DataModuleReview):
 
 
 async def review_collected_data(
-    config: DataModuleConfig, spec: DataCollectionSpec, reviewer_model: Model, summary: str,
+    config: DataModuleConfig, spec: DataModuleSpec, reviewer_model: Model, summary: str,
 ) -> DataCollectionReview:
     review = await run_data_module_review(
         config=config,
@@ -64,7 +64,7 @@ relevant data out. Do not ask again for files the summary reports as unreachable
 they open now."""
 
 
-def _get_reviewer_prompt(config: DataModuleConfig, spec: DataCollectionSpec, summary: str) -> str:
+def _get_reviewer_prompt(config: DataModuleConfig, spec: DataModuleSpec, summary: str) -> str:
     entries = load_manifest(config)
     byte_counts = {"used_bytes": get_manifest_size_bytes(entries), "max_bytes": config.max_download_bytes}
     return "\n\n".join([

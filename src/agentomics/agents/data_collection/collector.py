@@ -12,13 +12,13 @@ from pydantic_ai.settings import ModelSettings
 from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
 from agentomics.agents.data_collection.reviewer import review_collected_data
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
 from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
 from agentomics.runtime.filesystem import ByteBudget
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps, create_download_file_tool
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 
 COLLECTOR_SYSTEM_PROMPT = f"""You collect public data for a machine-learning task described in the spec below.
 Search the web and read pages to find data that fit the spec. Download the original files, and discard any \
@@ -46,7 +46,7 @@ class DataCollectionOutput(AgenticStepOutput):
 
 @dataclass(kw_only=True)
 class DataCollectionDeps(DownloadDeps):
-    spec: DataCollectionSpec
+    spec: DataModuleSpec
     reviewer_model: Model
 
 
@@ -58,7 +58,7 @@ class DataCollectionStep(RuntimeStep, AgenticStepMixin):
     def __init__(
         self,
         config: DataModuleConfig,
-        spec: DataCollectionSpec,
+        spec: DataModuleSpec,
         collector_model: Model,
         reviewer_model: Model,
     ) -> None:

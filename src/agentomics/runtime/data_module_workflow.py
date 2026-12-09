@@ -8,7 +8,6 @@ from pathlib import Path
 from pydantic_ai.models import Model
 
 from agentomics.agents.data_collection.collector import DataCollectionStep
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_processing.processor import DataProcessingStep
 from agentomics.cli.run import CONTAINER_CODEX_DIRECTORY
 from agentomics.runtime.collected_data_directory import (
@@ -19,6 +18,7 @@ from agentomics.runtime.conda_utils import initialize_shared_environment
 from agentomics.runtime.filesystem import restore_host_ownership
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.providers.codex_auth import prepare_codex_credentials
 from agentomics.utils.providers.provider import Provider, get_provider_and_api_key
 
@@ -32,7 +32,7 @@ def run_data_module_workflow(
     reviewer_model_name: str,
 ) -> None:
     try:
-        spec = DataCollectionSpec.model_validate_json(spec_path.read_text(encoding="utf-8"))
+        spec = DataModuleSpec.model_validate_json(spec_path.read_text(encoding="utf-8"))
         config = DataModuleConfig(
             workspace_dir=workspace_dir,
             collector_model_name=collector_model_name,
@@ -61,7 +61,7 @@ def run_data_module_workflow(
 
 async def _run_steps(
     config: DataModuleConfig,
-    spec: DataCollectionSpec,
+    spec: DataModuleSpec,
     collector_model: Model,
     processor_model: Model,
     reviewer_model: Model,

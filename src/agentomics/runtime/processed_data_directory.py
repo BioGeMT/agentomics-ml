@@ -5,7 +5,6 @@ import subprocess
 import pandas as pd
 from pydantic import BaseModel
 
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.datasets.data_contract import (
     ID_COLUMN_NAME,
     INPUT_DIR_NAME,
@@ -16,6 +15,7 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.runtime.filesystem import find_symlinks_in_dir
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.ml_tasks import get_task
 
 
@@ -27,7 +27,7 @@ def initialize_processed_data_directory(config: DataModuleConfig, agent_user: st
     subprocess.run(["chown", "-R", agent_user, str(config.processing_work_dir)], check=True)
 
 
-def validate_processed_data_directory(config: DataModuleConfig, spec: DataCollectionSpec) -> None:
+def validate_processed_data_directory(config: DataModuleConfig, spec: DataModuleSpec) -> None:
     input_dir = config.samples_dir / INPUT_DIR_NAME
     if not input_dir.is_dir() or not any(input_dir.iterdir()):
         raise ValueError(f"{input_dir} must be a folder that holds the data of the samples")

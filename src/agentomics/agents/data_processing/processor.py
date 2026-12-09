@@ -9,7 +9,6 @@ from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
 from agentomics.agents.agent_utils import get_timestamped_trace_path
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_processing.capabilities import create_data_processing_capabilities
 from agentomics.agents.data_processing.reviewer import review_processed_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
@@ -23,6 +22,7 @@ from agentomics.runtime.processed_data_directory import (
 from agentomics.tools.data_module_tools import create_code_tools
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.ml_tasks import get_task
 
 
@@ -102,7 +102,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
     def __init__(
         self,
         config: DataModuleConfig,
-        spec: DataCollectionSpec,
+        spec: DataModuleSpec,
         processor_model: Model,
         reviewer_model: Model,
     ) -> None:

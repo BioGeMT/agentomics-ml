@@ -6,13 +6,13 @@ from pydantic import Field
 from pydantic_ai.models import Model
 
 from agentomics.agents.agent_utils import get_timestamped_trace_path
-from agentomics.agents.data_collection.spec import DataCollectionSpec
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.agents.data_processing.capabilities import create_data_processing_review_capabilities
 from agentomics.agents.steps.base import AgenticStepOutput
 from agentomics.runtime.collected_data_directory import dump_manifest, load_manifest
 from agentomics.runtime.processed_data_directory import append_data_processing_review, load_processed_labels
 from agentomics.utils.data_module_config import DataModuleConfig
+from agentomics.utils.data_module_spec import DataModuleSpec
 from agentomics.utils.ml_tasks import get_task
 
 REVIEWER_SYSTEM_PROMPT = f"""You review the samples another agent built from collected files for a machine-learning \
@@ -46,7 +46,7 @@ class DataProcessingReview(DataModuleReview):
 
 
 async def review_processed_data(
-    config: DataModuleConfig, spec: DataCollectionSpec, reviewer_model: Model, output: AgenticStepOutput,
+    config: DataModuleConfig, spec: DataModuleSpec, reviewer_model: Model, output: AgenticStepOutput,
 ) -> DataProcessingReview:
     review = await run_data_module_review(
         config=config,
@@ -61,7 +61,7 @@ async def review_processed_data(
     return review
 
 
-def _get_reviewer_prompt(config: DataModuleConfig, spec: DataCollectionSpec, output: AgenticStepOutput) -> str:
+def _get_reviewer_prompt(config: DataModuleConfig, spec: DataModuleSpec, output: AgenticStepOutput) -> str:
     label_summary = get_task(spec.task_type).summarize_processed_labels(load_processed_labels(config))
     return "\n\n".join([
         f"Spec:\n{spec.model_dump_json(indent=2)}",
