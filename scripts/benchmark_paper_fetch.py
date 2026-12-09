@@ -5,6 +5,7 @@ import asyncio
 import csv
 import hashlib
 import json
+import os
 import re
 import statistics
 import time
@@ -43,7 +44,7 @@ VARIANT_NAMES = (ASTA_TOP10, ASTA_TOP30, ASTA_OPENAIRE_RECOVERY, OPENAIRE_DISCOV
 DEFAULT_QUERY_FILE = Path(__file__).with_name("paper_fetch_queries.toml")
 DEFAULT_CANDIDATE_LIMIT = 30
 DEFAULT_TARGET_READABLE_PAPERS = 10
-DEFAULT_TIMEOUT_SECONDS = 20
+DEFAULT_TIMEOUT_SECONDS = 120
 DEFAULT_TIME_BUDGET_SECONDS = 120
 
 
@@ -60,7 +61,7 @@ class RequestCounter:
     def __init__(self) -> None:
         self.count = 0
 
-    def __call__(self, _request: httpx.Request) -> None:
+    async def __call__(self, _request: httpx.Request) -> None:
         self.count += 1
 
 
@@ -116,15 +117,28 @@ async def run_benchmark(
 
     summary_rows = []
     candidate_rows = []
+    total_runs = len(queries) * repeats * len(VARIANT_NAMES)
+    completed_runs = 0
+    print(
+        f"Starting benchmark: {len(queries)} queries, {repeats} repeats, "
+        f"{len(VARIANT_NAMES)} variants ({total_runs} runs)",
+        flush=True,
+    )
     async with httpx.AsyncClient(
         timeout=timeout,
         follow_redirects=True,
         headers={"User-Agent": "Agentomics paper-fetch benchmark/1.0"},
-        event_hooks={"request": [lambda _request: None]},
+        event_hooks={"request": []},
     ) as client:
         for query in queries:
             for repeat in range(1, repeats + 1):
                 for variant in VARIANT_NAMES:
+                    run_number = completed_runs + 1
+                    print(
+                        f"[{run_number}/{total_runs}] Starting {query.query_id} "
+                        f"repeat {repeat}/{repeats}: {variant}",
+                        flush=True,
+                    )
                     result_row, rows = await _run_variant(
                         client,
                         query,
@@ -136,6 +150,16 @@ async def run_benchmark(
                     )
                     summary_rows.append(result_row)
                     candidate_rows.extend(rows)
+                    completed_runs += 1
+                    print(
+                        f"[{completed_runs}/{total_runs}] Finished {query.query_id} "
+                        f"repeat {repeat}/{repeats}: {variant}; "
+                        f"candidates={result_row['candidate_count']}, "
+                        f"readable_pdfs={result_row['readable_count']}, "
+                        f"elapsed={result_row['elapsed_seconds']:.1f}s, "
+                        f"failures={result_row['failure_reasons']}",
+                        flush=True,
+                    )
 
     _canonicalize_identities(candidate_rows)
     _write_rows(output_dir / "results.csv", summary_rows)
@@ -164,6 +188,12 @@ async def _run_variant(
     metadata: dict[str, dict[str, Any]] = {}
     identifiers: dict[str, dict[str, str]] = {}
     additional_urls: dict[str, list[str]] = {}
+    stage_seconds = {
+        "discovery_seconds": 0.0,
+        "metadata_seconds": 0.0,
+        "openaire_recovery_seconds": 0.0,
+        "pdf_processing_seconds": 0.0,
+    }
     client_hooks = client.event_hooks["request"]
     client_hooks.append(counter)
 
@@ -171,15 +201,36 @@ async def _run_variant(
         if variant in {ASTA_TOP10, ASTA_TOP30, ASTA_OPENAIRE_RECOVERY}:
             limit = 10 if variant == ASTA_TOP10 else DEFAULT_CANDIDATE_LIMIT
             search_calls += 1
-            papers = await search_asta_papers(query.keywords, limit=limit, timeout=timeout)
-            metadata = await _get_semantic_scholar_metadata(client, [paper.paper_id for paper in papers])
+            stage_started = time.monotonic()
+            try:
+                papers = await asyncio.wait_for(
+                    search_asta_papers(query.keywords, limit=limit, timeout=timeout),
+                    timeout=_remaining_budget(deadline),
+                )
+            finally:
+                stage_seconds["discovery_seconds"] = round(time.monotonic() - stage_started, 3)
+            stage_started = time.monotonic()
+            try:
+                metadata = await asyncio.wait_for(
+                    _get_semantic_scholar_metadata(client, [paper.paper_id for paper in papers]),
+                    timeout=_remaining_budget(deadline),
+                )
+            finally:
+                stage_seconds["metadata_seconds"] = round(time.monotonic() - stage_started, 3)
             extra_urls: dict[str, list[str]] = {}
             if variant == ASTA_OPENAIRE_RECOVERY:
-                doi_to_records = await find_openaire_papers_by_doi(
-                    client,
-                    [str((metadata.get(paper.paper_id, {}).get("externalIds") or {}).get("DOI", ""))
-                     for paper in papers],
-                )
+                stage_started = time.monotonic()
+                try:
+                    doi_to_records = await asyncio.wait_for(
+                        find_openaire_papers_by_doi(
+                            client,
+                            [str((metadata.get(paper.paper_id, {}).get("externalIds") or {}).get("DOI", ""))
+                             for paper in papers],
+                        ),
+                        timeout=_remaining_budget(deadline),
+                    )
+                finally:
+                    stage_seconds["openaire_recovery_seconds"] = round(time.monotonic() - stage_started, 3)
                 for paper in papers:
                     doi = normalize_doi(
                         str((metadata.get(paper.paper_id, {}).get("externalIds") or {}).get("DOI", ""))
@@ -195,7 +246,14 @@ async def _run_variant(
             additional_urls = extra_urls
         else:
             search_calls += 1
-            records = await search_openaire_papers(client, query.keywords, DEFAULT_CANDIDATE_LIMIT)
+            stage_started = time.monotonic()
+            try:
+                records = await asyncio.wait_for(
+                    search_openaire_papers(client, query.keywords, DEFAULT_CANDIDATE_LIMIT),
+                    timeout=_remaining_budget(deadline),
+                )
+            finally:
+                stage_seconds["discovery_seconds"] = round(time.monotonic() - stage_started, 3)
             papers = [_paper_from_openaire(record) for record in records]
             metadata = {
                 record.record_id: _metadata_from_openaire(record)
@@ -210,22 +268,30 @@ async def _run_variant(
         if source == "asta":
             # Asta uses the MCP client outside this HTTPX client; count its search call explicitly.
             counter.count += search_calls
-        result = await download_papers_detailed(
-            papers,
-            destination=output_dir,
-            timeout=timeout,
-            metadata_by_paper_id=metadata,
-            additional_urls_by_paper_id=additional_urls,
-            target_readable_papers=DEFAULT_TARGET_READABLE_PAPERS,
-            deadline=deadline,
-            pdf_is_readable=_pdf_is_readable,
-            request_hook=counter,
-        )
+        stage_started = time.monotonic()
+        try:
+            result = await download_papers_detailed(
+                papers,
+                destination=output_dir,
+                timeout=timeout,
+                metadata_by_paper_id=metadata,
+                additional_urls_by_paper_id=additional_urls,
+                target_readable_papers=DEFAULT_TARGET_READABLE_PAPERS,
+                deadline=deadline,
+                pdf_is_readable=_pdf_is_readable,
+                request_hook=counter,
+            )
+        finally:
+            stage_seconds["pdf_processing_seconds"] = round(time.monotonic() - stage_started, 3)
     except Exception as error:
         if source == "asta":
             counter.count += search_calls
         elapsed = time.monotonic() - started
-        failure = f"variant_error:{type(error).__name__}"
+        if isinstance(error, asyncio.TimeoutError):
+            failure = "time_budget"
+        else:
+            failure = f"variant_error:{type(error).__name__}"
+        error_detail = _sanitize_error_detail(_exception_chain(error))
         failed_outcomes = [
             PaperDownloadResult(paper=paper, file_path=None, failure_reason=failure)
             for paper in papers
@@ -250,6 +316,8 @@ async def _run_variant(
             "http_requests": counter.count,
             "search_calls": search_calls,
             "failure_reasons": json.dumps({failure: 1}),
+            "error_detail": error_detail,
+            **stage_seconds,
         }, rows)
     finally:
         client_hooks.remove(counter)
@@ -276,6 +344,8 @@ async def _run_variant(
             "http_requests": counter.count,
             "search_calls": search_calls,
             "failure_reasons": _failure_counts(outcomes),
+            "error_detail": "",
+            **stage_seconds,
         },
         outcomes,
     )
@@ -318,6 +388,34 @@ def _metadata_identifiers(metadata: dict[str, Any]) -> dict[str, str]:
         "doi": normalize_doi(str(external_ids.get("DOI", ""))) or "",
         "pmcid": normalize_pmcid(str(external_ids.get("PubMedCentral", ""))) or "",
     }
+
+
+def _remaining_budget(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise asyncio.TimeoutError
+    return remaining
+
+
+def _sanitize_error_detail(message: str) -> str:
+    message = " ".join(message.split())
+    for name in ("ASTA_API_KEY", "S2_API_KEY", "UNPAYWALL_EMAIL"):
+        if value := os.getenv(name):
+            message = message.replace(value, "[REDACTED]")
+    message = re.sub(r"(https?://[^\s?]+)\?[^\s]+", r"\1?[REDACTED]", message)
+    return message[:500]
+
+
+def _exception_chain(error: BaseException) -> str:
+    details = []
+    seen = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = str(current).strip()
+        details.append(f"{type(current).__name__}: {message}" if message else type(current).__name__)
+        current = current.__cause__ or current.__context__
+    return " <- ".join(details)
 
 
 def _metadata_from_openaire(record: OpenAIREPaper) -> dict[str, Any]:
@@ -453,8 +551,8 @@ def write_summary(output_dir: Path) -> None:
         "",
         "## Results by search",
         "",
-        "| Search | Approach | Papers found | Relevant in top 10 | PDFs that opened | Relevant PDFs | Known papers found | No readable PDFs | Time (s) | Requests | Searches | Download problems |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
+        "| Search | Approach | Papers found | Relevant in top 10 | PDFs that opened | Relevant PDFs | Known papers found | No readable PDFs | Discovery (s) | Metadata (s) | OpenAIRE recovery (s) | PDF processing (s) | Total (s) | Requests | Searches | Download problems |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
     ]
     for result in results:
         matching = [
@@ -483,11 +581,15 @@ def write_summary(output_dir: Path) -> None:
             f"| {result['query_id']} (r{result['repeat']}) | {result['variant']} | "
             f"{result['candidate_count']} | {relevant_top10} | {result['readable_count']} | "
             f"{relevant_readable} | {known_found} | "
-            f"{result['zero_readable']} | {float(result['elapsed_seconds']):.1f} | "
+            f"{result['zero_readable']} | {float(result.get('discovery_seconds', 0)):.1f} | "
+            f"{float(result.get('metadata_seconds', 0)):.1f} | "
+            f"{float(result.get('openaire_recovery_seconds', 0)):.1f} | "
+            f"{float(result.get('pdf_processing_seconds', 0)):.1f} | "
+            f"{float(result['elapsed_seconds']):.1f} | "
             f"{result['http_requests']} | {result['search_calls']} | {failure_text} |"
         )
 
-    lines.extend(["", "## Overall comparison", "", "| Approach | Relevant in top 10 per search | PDFs that opened per search | Relevant PDFs per search | Searches with no PDFs | Median time (s) | 95th percentile time (s) | Requests per search |", "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
+    lines.extend(["", "## Overall comparison", "", "| Approach | Relevant in top 10 per search | PDFs that opened per search | Relevant PDFs per search | Searches with no PDFs | Discovery (s) | Metadata (s) | OpenAIRE recovery (s) | PDF processing (s) | Median total (s) | 95th percentile total (s) | Requests per search |", "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
     for variant in plan["variants"]:
         rows = [row for row in results if row["variant"] == variant]
         if not rows:
@@ -522,6 +624,10 @@ def write_summary(output_dir: Path) -> None:
             f"| {variant} | {_mean(relevant_top10_counts):.2f} | "
             f"{_mean(float(row['readable_count']) for row in rows):.2f} | "
             f"{_mean(relevant):.2f} | {sum(int(row['zero_readable']) for row in rows)} | "
+            f"{_mean(float(row.get('discovery_seconds', 0)) for row in rows):.1f} | "
+            f"{_mean(float(row.get('metadata_seconds', 0)) for row in rows):.1f} | "
+            f"{_mean(float(row.get('openaire_recovery_seconds', 0)) for row in rows):.1f} | "
+            f"{_mean(float(row.get('pdf_processing_seconds', 0)) for row in rows):.1f} | "
             f"{statistics.median(latencies):.1f} | {_percentile(latencies, 0.95):.1f} | "
             f"{_mean(float(row['http_requests']) for row in rows):.1f} |"
         )
