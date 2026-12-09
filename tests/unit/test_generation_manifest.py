@@ -2,7 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from agentomics.datasets.generation_manifest import read_manifest, validate_output_counts
+from agentomics.datasets.generation_manifest import (
+    ManifestRecord,
+    read_manifest,
+    validate_output_counts,
+    write_manifest,
+)
 from tests.helpers import write_jsonl
 
 REQUESTS = [{"id": "a", "value": None, "output_count": 2}, {"id": "b", "value": None}]
@@ -55,7 +60,7 @@ def test_invalid_requests_are_rejected(tmp_path, rows, error):
         read_manifest(input_dir / "requests.jsonl", requests=True)
 
 
-def test_only_requests_can_point_to_files(tmp_path):
+def test_non_request_file_payloads_require_opt_in(tmp_path):
     (tmp_path / "a.png").write_bytes(b"png")
     write_jsonl(tmp_path / "requests.jsonl", [{"id": "a", "path": "a.png"}])
     write_jsonl(tmp_path / "references.jsonl", [{"id": "r", "request_id": "a", "path": "a.png"}])
@@ -63,3 +68,46 @@ def test_only_requests_can_point_to_files(tmp_path):
     assert read_manifest(tmp_path / "requests.jsonl", requests=True)["a"].path == Path("a.png")
     with pytest.raises(ValueError, match="unexpected fields: path"):
         read_manifest(tmp_path / "references.jsonl")
+
+
+@pytest.mark.parametrize("filename", ["predictions.jsonl", "references.jsonl"])
+def test_output_manifest_round_trips_inline_and_file_payloads(tmp_path, filename):
+    payload = Path("artifacts/sample.bin")
+    (tmp_path / payload).parent.mkdir()
+    (tmp_path / payload).write_bytes(b"data")
+    records = [
+        ManifestRecord(id="inline", request_id="a", value=None),
+        ManifestRecord(id="file", request_id="a", path=payload),
+    ]
+    manifest = tmp_path / filename
+    write_manifest(manifest, records)
+
+    assert read_manifest(manifest, allow_file_payloads=True) == {record.id: record for record in records}
+
+
+@pytest.mark.parametrize(
+    ("payload", "error"),
+    [
+        ({}, "exactly one of value or path"),
+        ({"value": None, "path": "sample.bin"}, "exactly one of value or path"),
+        ({"path": "missing.bin"}, "path must name a file"),
+        ({"path": "../outside.bin"}, "path must stay within"),
+    ],
+)
+def test_invalid_output_payloads_are_rejected(tmp_path, payload, error):
+    manifest = tmp_path / "predictions.jsonl"
+    write_jsonl(manifest, [{"id": "p", "request_id": "a", **payload}])
+
+    with pytest.raises(ValueError, match=error):
+        read_manifest(manifest, allow_file_payloads=True)
+
+
+def test_output_payload_cannot_link_outside_manifest_directory(tmp_path):
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"data")
+    manifest = tmp_path / "output" / "predictions.jsonl"
+    write_jsonl(manifest, [{"id": "p", "request_id": "a", "path": "sample.bin"}])
+    (manifest.parent / "sample.bin").symlink_to(outside)
+
+    with pytest.raises(ValueError, match="path must name a file within the manifest directory"):
+        read_manifest(manifest, allow_file_payloads=True)
