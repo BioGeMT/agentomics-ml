@@ -26,7 +26,7 @@ Each variant gets a fresh download directory, the same time budget, and a target
 
 ## How we will compare them
 
-The benchmark records candidates, identifiers, whether metadata was found, PDF attempts, failure reasons, readability, requests, and elapsed time. Review `judgments.csv` without looking at its `variants` column, and mark each paper relevant or not. Then use the generated report to compare:
+The benchmark records candidates, identifiers, whether metadata was found, PDF attempts, failure reasons, readability, requests, and elapsed time. Mark relevance in `judgments.csv` while hiding its `variants` column, then use that column to see which approaches found each relevant paper. Use the generated report to compare:
 
 - relevant papers among each variant's top 10 results;
 - relevant, readable PDFs per query;
