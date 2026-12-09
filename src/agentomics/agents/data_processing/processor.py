@@ -33,13 +33,13 @@ describes the task.
 The collected data folder holds the files as their sources publish them, in {DataModuleConfig.FILES_DIRNAME}/, and \
 {DataModuleConfig.MANIFEST_FILENAME} lists them with their sources. You can read the collected data folder and \
 cannot change it.
-Write and run code in your working folder. First measure the collected files: what one record is, how the label is \
+Write and run code in your work folder. First measure the collected files: what one record is, how the label is \
 recorded, how many records each file gives, and which records are duplicated or contradict each other. Then build \
 one set of samples from the records that fit the spec. All labels of the set must mean the same thing: when the \
 collected files record the label in ways that cannot be compared, keep the records that fit the spec and can share \
 one meaning, and leave out the others. When more than one of these ways fits the spec, keep the one with the most \
 records, and report each of the others with its number of records.
-Write the samples into your working folder:
+Write the samples into your work folder:
 - {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/ holds the data of the samples, with nothing but the inputs \
 the spec lists. Store tabular samples as one table with a column {ID_COLUMN_NAME}. Store samples that are one file \
 each in one subfolder, with the id as the file name.
@@ -80,7 +80,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
 
     def on_step_start(self) -> None:
         super().on_step_start()
-        # The agent's code runs as the agent user, which owns its working folder and can only read the rest of the workspace.
+        # The agent's code runs as the agent user, which owns its work folder and can only read the rest of the workspace.
         chown_tree_to_root(self.config.workspace_dir)
         initialize_processed_data_directory(self.config, Config.AGENT_USER)
 
@@ -107,7 +107,7 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
         return (
             f"Spec:\n{self.spec.model_dump_json(indent=2)}\n\n"
             f"Collected data folder: {self.config.collected_data_dir}\n"
-            f"Working folder: {self.config.processing_work_dir}"
+            f"Work folder: {self.config.processing_work_dir}"
         )
 
     def _create_tools(self) -> list[Tool]:
