@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -21,7 +20,7 @@ from agentomics.runtime.read_write_utils import (
 from agentomics.runtime.run_lifecycle import prepare_iteration_workspace
 from agentomics.runtime.step_outputs import load_step_output, save_step_output
 from agentomics.utils.config import Config
-from tests.helpers import create_model_calling_output_tool, create_runtime_step, write_split_folder
+from tests.helpers import create_model_calling_output_tool, create_runtime_step, create_symlink_now, write_split_folder
 
 
 def _create_versioned_split(config: Config, version: int) -> Path:
@@ -91,21 +90,10 @@ def prepared_dataset_with_validation_run_config(
     return config
 
 
-def _create_symlink_now(link: Path, target: Path) -> None:
-    """Create a symlink whose mtime is the precise current time.
-
-    The kernel stamps new files with a coarse clock that can lag datetime.now() by milliseconds,
-    so a symlink created right after the step starts could otherwise look older than the step.
-    """
-    link.symlink_to(target)
-    now = time.time()
-    os.utime(link, (now, now), follow_symlinks=False)
-
-
 def _write_generated_split(split_path: Path, dataset_dir: Path, labels_csv: str) -> None:
     """Write a split folder as the split prompt asks: input/ symlinks to dataset files and a new labels.csv."""
     (split_path / "input").mkdir(parents=True)
-    _create_symlink_now(split_path / "input" / "data.csv", dataset_dir / "train" / "input" / "data.csv")
+    create_symlink_now(split_path / "input" / "data.csv", dataset_dir / "train" / "input" / "data.csv")
     (split_path / "labels.csv").write_text(labels_csv, encoding="utf-8")
 
 
@@ -378,7 +366,7 @@ def test_split_rejected_for_symlink_outside_split_folders_moves_to_versioned_spl
 
     def first_attempt() -> None:
         _write_generated_full_split(step_dir, config.dataset_dir)
-        _create_symlink_now(stray_link, config.dataset_dir / "train" / "input" / "data.csv")
+        create_symlink_now(stray_link, config.dataset_dir / "train" / "input" / "data.csv")
 
     def second_attempt() -> None:
         stray_link.unlink()

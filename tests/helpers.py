@@ -1,7 +1,11 @@
 import io
+import json
+import os
 import subprocess
 import sys
+import time
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -14,6 +18,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RequestUsage, RunUsage
 
+from agentomics.agents.data_module_review import DataModuleReview
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
 from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
 from agentomics.runtime.filesystem import ByteBudget
@@ -95,6 +100,23 @@ def create_model_calling_output_tool(output: BaseModel, usage: RequestUsage | No
     return FunctionModel(respond)
 
 
+def create_reviewer_model(review_verdicts: Iterable[bool]) -> FunctionModel:
+    """Create a local model that gives one data module review per request, accepting as the verdicts say."""
+    verdicts = iter(review_verdicts)
+
+    def respond(_messages, agent_info):
+        accepted = next(verdicts)
+        review = DataModuleReview(accepted=accepted, issues=[] if accepted else ["something is missing"])
+        return create_response_calling_output_tool(agent_info, review)
+
+    return FunctionModel(respond)
+
+
+def load_review_verdicts(reviews_path: Path) -> list[bool]:
+    """Load whether each data module review in the reviews file accepted, in the order the reviews were written."""
+    return [json.loads(line)["accepted"] for line in reviews_path.read_text(encoding="utf-8").splitlines()]
+
+
 def create_failing_model() -> FunctionModel:
     """Create a local model whose every request fails."""
     def respond(_messages, _agent_info):
@@ -120,6 +142,17 @@ def write_split_folder(split_path: Path, row_id: str = "row-1") -> None:
         f"id,numeric_label\n{row_id},0\n",
         encoding="utf-8",
     )
+
+
+def create_symlink_now(link: Path, target: Path) -> None:
+    """Create a symlink whose mtime is the precise current time.
+
+    The kernel stamps new files with a coarse clock that can lag datetime.now() by milliseconds,
+    so a symlink created right after the step starts could otherwise look older than the step.
+    """
+    link.symlink_to(target)
+    now = time.time()
+    os.utime(link, (now, now), follow_symlinks=False)
 
 
 def create_zip_archive(members: list[tuple[str, bytes]]) -> bytes:
