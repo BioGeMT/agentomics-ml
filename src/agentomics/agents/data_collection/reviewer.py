@@ -9,7 +9,6 @@ from agentomics.agents.data_collection.capabilities import create_data_collectio
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.runtime.collected_data_directory import (
     append_data_collection_review,
-    dump_manifest,
     get_manifest_size_bytes,
     load_manifest,
 )
@@ -34,8 +33,9 @@ async def review_collected_data(
 
 def _get_reviewer_system_prompt(config: DataModuleConfig) -> str:
     return f"""You review the files another agent downloaded for a machine-learning task. You receive the spec of the \
-task, the manifest of the downloaded files with their sources and their paths, the bytes they take with the size \
-limit, and the agent's summary of the collection.
+task, the bytes the downloaded files take with the size limit, and the agent's summary of the collection. \
+{DataModuleConfig.FILES_DIRNAME}/ holds the downloaded files, and {DataModuleConfig.MANIFEST_FILENAME} lists them \
+with their sources.
 Look inside the downloaded files and check that each file fits the spec. If the size limit left relevant data \
 out, check that the downloaded files are the ones the spec's strategy puts first.
 Data were missed only in one of these cases:
@@ -53,11 +53,9 @@ they open now."""
 
 
 def _get_reviewer_prompt(config: DataModuleConfig, spec: DataModuleSpec, summary: str) -> str:
-    entries = load_manifest(config)
-    byte_counts = {"used_bytes": get_manifest_size_bytes(entries), "max_bytes": config.max_download_bytes}
+    byte_counts = {"used_bytes": get_manifest_size_bytes(load_manifest(config)), "max_bytes": config.max_download_bytes}
     return "\n\n".join([
         f"Spec:\n{spec.model_dump_json(indent=2)}",
-        f"Manifest:\n{dump_manifest(entries)}",
         f"Bytes used and size limit:\n{json.dumps(byte_counts)}",
         f"Summary:\n{summary}",
     ])
