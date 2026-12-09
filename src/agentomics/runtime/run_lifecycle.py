@@ -40,7 +40,7 @@ async def run_agentomics(
             f"Model {default_model.model_name} must support image input when paper_qa is enabled; "
             "use an image-capable model or run without the paper API keys."
         )
-    initialize_shared_environment(config)
+    initialize_shared_environment(config.shared_environment_path, config.AGENT_USER)
     tools = create_tools(config, config.tool_ids)
     print(f"Starting training loop with {total_iterations} iterations") #TODO for run continuing this is wrong?
 
