@@ -7,7 +7,7 @@ from pydantic_ai.models import Model
 from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.agents.data_processing.capabilities import create_data_processing_review_capabilities
-from agentomics.agents.steps.base import AgenticStepOutput
+from agentomics.agents.data_processing.output import DataProcessingOutput
 from agentomics.runtime.processed_data_directory import append_data_processing_review, summarize_processed_labels
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
@@ -37,7 +37,7 @@ training and test sets."""
 
 
 async def review_processed_data(
-    config: DataModuleConfig, spec: DataModuleSpec, reviewer_model: Model, output: AgenticStepOutput,
+    config: DataModuleConfig, spec: DataModuleSpec, reviewer_model: Model, output: DataProcessingOutput,
 ) -> DataModuleReview:
     review = await run_data_module_review(
         config=config,
@@ -51,7 +51,7 @@ async def review_processed_data(
     return review
 
 
-def _get_reviewer_prompt(config: DataModuleConfig, spec: DataModuleSpec, output: AgenticStepOutput) -> str:
+def _get_reviewer_prompt(config: DataModuleConfig, spec: DataModuleSpec, output: DataProcessingOutput) -> str:
     return "\n\n".join([
         f"Spec:\n{spec.model_dump_json(indent=2)}",
         f"Agent's output:\n{output.model_dump_json(indent=2, exclude={'files_created'})}",

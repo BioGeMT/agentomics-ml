@@ -9,7 +9,8 @@ from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agentomics.agents.data_module_review import DataModuleReview
-from agentomics.agents.data_processing.processor import DataProcessingOutput, DataProcessingStep, SampleAnnotationColumn
+from agentomics.agents.data_processing.output import DataProcessingOutput, SampleAnnotationColumn
+from agentomics.agents.data_processing.processor import DataProcessingStep
 from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_spec import DataModuleSpec
