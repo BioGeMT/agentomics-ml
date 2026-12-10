@@ -130,7 +130,7 @@ def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_fa
 
 def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, config_factory, monkeypatch):
     config = config_factory(
-        task_type="conditional_generation", task_metadata={"scorer": "exact_match", "output_count": 1},
+        task_type="conditional_generation", task_metadata={"output_format": "file", "output_count": 1},
     )
     save_config_to_file(config)
     iteration = Path("run/iteration_1")

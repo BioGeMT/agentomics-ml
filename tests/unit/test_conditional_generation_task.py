@@ -135,13 +135,57 @@ def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
         return {"SCORE": 0.5}
 
     scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, lambda batch: None)
-    metadata = {"scorer": "example", "output_count": 1}
+    metadata = {"scorer": "example", "output_count": 1, "output_format": "file"}
     with patch.dict(GENERATION_SCORERS, {"example": scorer}):
         assert resolve_val_metric(TASK.name, None, metadata) == "SCORE"
         assert TASK.score_predictions(split, predictions, metadata) == {"SCORE": 0.5}
     assert scored == [(b"target", b"sample")]
+    write_jsonl(predictions, [{"id": "p", "request_id": "a", "value": "answer"}])
     with pytest.raises(ValueError, match="exact_match requires inline"):
         TASK.score_predictions(split, predictions, PREPARED_METADATA)
+
+
+def test_prediction_prompt_uses_output_format_without_a_scorer():
+    assert "inline as a JSON value" in TASK.inference_output_description({"output_count": 1})
+    assert "as a file" in TASK.inference_output_description({"output_count": 1, "output_format": "file"})
+    assert "JSON value or a path" in TASK.inference_output_description({"output_count": 1, "output_format": "either"})
+
+
+@pytest.mark.parametrize(
+    ("metadata", "error"),
+    [
+        ({"output_format": []}, "output_format must be inline, file, or either"),
+        ({"output_format": "file"}, "exact_match requires inline output_format"),
+        ({"output_format": "either", "output_schema": {}}, "output_schema requires inline output_format"),
+    ],
+)
+def test_dataset_check_rejects_incompatible_output_format(tmp_path, metadata, error):
+    _write_generation_dataset(tmp_path, {**METADATA, **metadata})
+    with pytest.raises(ValueError, match=error):
+        check_dataset(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("output_format", "payload", "error"),
+    [
+        ("inline", {"path": "sample.bin"}, "must have an inline value"),
+        ("file", {"value": "answer"}, "must have a file path"),
+        ("either", {"path": "sample.bin"}, None),
+        ("either", {"value": "answer"}, None),
+    ],
+)
+def test_predictions_follow_output_format(tmp_path, output_format, payload, error):
+    split = tmp_path / "test"
+    write_jsonl(split / "input/requests.jsonl", [{"id": "a", "value": "input"}])
+    predictions = tmp_path / "predictions.jsonl"
+    write_jsonl(predictions, [{"id": "p", "request_id": "a", **payload}])
+    (tmp_path / "sample.bin").write_bytes(b"sample")
+    metadata = {"output_count": 1, "output_format": output_format}
+    if error is None:
+        TASK.validate_predictions(split, predictions, metadata)
+    else:
+        with pytest.raises(ValueError, match=error):
+            TASK.validate_predictions(split, predictions, metadata)
 
 
 def test_file_backed_prediction_is_not_a_json_null(tmp_path):

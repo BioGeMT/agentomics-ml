@@ -32,6 +32,22 @@ from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
 
+_OUTPUT_FORMAT_INSTRUCTIONS = {
+    "inline": "Store each generated sample inline as a JSON value.",
+    "file": "Store each generated sample as a file and write its path relative to the prediction manifest.",
+    "either": "Store each generated sample as an inline JSON value or a path relative to the prediction manifest.",
+}
+
+
+def _output_format(metadata: dict) -> str:
+    output_format = metadata.get("output_format", "inline")
+    if not isinstance(output_format, str) or output_format not in _OUTPUT_FORMAT_INSTRUCTIONS:
+        raise ValueError("task_metadata.output_format must be inline, file, or either")
+    if "output_schema" in metadata and output_format != "inline":
+        raise ValueError("task_metadata.output_schema requires inline output_format")
+    return output_format
+
+
 @dataclass(frozen=True)
 class GenerationScorer:
     """Score records with file paths resolved against their respective manifests."""
@@ -40,6 +56,7 @@ class GenerationScorer:
     metrics: dict[str, Metric]
     score: Callable[[GenerationSplit, dict[str, ManifestRecord]], dict[str, float]]
     validate_split: Callable[[GenerationSplit], None]
+    supports_file_predictions: bool = True
 
 
 def _validate_exact_match_split(split: GenerationSplit) -> None:
@@ -83,6 +100,7 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
         metrics={"EXACT_MATCH": Metric(_exact_match, needs_probabilities=False, higher_is_better=True)},
         score=_score_exact_match,
         validate_split=_validate_exact_match_split,
+        supports_file_predictions=False,
     ),
 }
 
@@ -112,7 +130,10 @@ class ConditionalGenerationTask(MLTask):
     def _prepare_metadata(self, task_metadata: dict) -> dict:
         if not isinstance(task_metadata, dict):
             raise ValueError("task_metadata must be a JSON object")
-        self._get_scorer(task_metadata)
+        scorer = self._get_scorer(task_metadata)
+        output_format = _output_format(task_metadata)
+        if output_format != "inline" and not scorer.supports_file_predictions:
+            raise ValueError(f"{task_metadata['scorer']} requires inline output_format")
         validate_output_requirements(task_metadata)
         return {**task_metadata, "output_count": output_count(task_metadata.get("output_count", 1))}
 
@@ -127,6 +148,12 @@ class ConditionalGenerationTask(MLTask):
         predictions = read_manifest(predictions_path, allow_file_payloads=True)
         validate_output_counts(requests, predictions, task_metadata["output_count"])
         validate_output_values(predictions.values(), task_metadata)
+        output_format = _output_format(task_metadata)
+        for record in predictions.values():
+            if output_format == "inline" and record.path is not None:
+                raise ValueError(f"sample {record.id!r} must have an inline value")
+            if output_format == "file" and record.path is None:
+                raise ValueError(f"sample {record.id!r} must have a file path")
         return predictions
 
     def prepare_splits(
@@ -150,6 +177,7 @@ class ConditionalGenerationTask(MLTask):
     def prepare_inference_split(
         self, input_path: Path, staging_dir: Path, task_metadata: dict, *, label_column: str | None,
     ) -> Path:
+        self._prepare_metadata(task_metadata)
         split_dir = super().prepare_inference_split(input_path, staging_dir, task_metadata, label_column=label_column)
         # Fail before the model runs: the requests, and the references when present, must be valid.
         if (split_dir / self.reference_filename).exists():
@@ -253,13 +281,14 @@ class ConditionalGenerationTask(MLTask):
         )
 
     def inference_output_description(self, metadata: dict) -> str:
-        constraints = {key: value for key, value in metadata.items() if key.startswith("output_") and key != "output_count"}
-        payload_instructions = (
-            "Store each generated sample inline as a JSON value."
-            if metadata.get("scorer") == "exact_match" or "output_schema" in metadata else
-            "Store each generated sample as an inline JSON value or a path relative to the prediction manifest. "
-            "Write payload files into the manifest directory or one of its subdirectories."
-        )
+        constraints = {
+            key: value for key, value in metadata.items()
+            if key.startswith("output_") and key not in {"output_count", "output_format"}
+        }
+        output_format = _output_format(metadata)
+        payload_instructions = _OUTPUT_FORMAT_INSTRUCTIONS[output_format]
+        if output_format != "inline":
+            payload_instructions += " Write payload files into the manifest directory or one of its subdirectories."
         return (
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
             f"Read request IDs from {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and honor each request's output_count, "

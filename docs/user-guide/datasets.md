@@ -251,8 +251,12 @@ same form as the references, with one record for each output. Both
 
 - `scorer` selects how predictions are scored. `exact_match` scores a request
   as the fraction of its outputs that equal one of its references.
-- `output_schema` (optional) is a JSON Schema that every output value must
-  satisfy. References to other schemas must resolve within the schema.
+- `output_format` (optional, defaults to `inline`) controls how predictions
+  store their payloads. Use `inline` for JSON values, `file` for paths, or
+  `either` to allow both forms. The selected scorer must support the format.
+- `output_schema` (optional) is a JSON Schema that every inline output value
+  must satisfy. It requires `output_format: "inline"`. References to other
+  schemas must resolve within the schema.
 - `output_count` (optional, default 1) is the number of outputs per request.
 
 `agentomics-download-dataset --dataset cogs` downloads the COGS semantic parsing
