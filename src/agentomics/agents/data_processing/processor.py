@@ -40,9 +40,12 @@ documents: class codes to the classes of the spec, or units.
 3. When the documentation says that two collected files hold the same observations, because one republishes the \
 other or both come from the same original data, build the samples from one of them and leave the other out. Do not \
 match rows across these two files.
-4. Each remaining observation is one sample, also when its inputs are identical to those of another and whether or \
+4. When collected files from different sources measure the label on different scales or definitions, harmonize them \
+when a documented conversion puts them on the same scale and meaning. When they cannot be harmonized, build the \
+samples from the source that gives the better dataset for the spec and leave the other out.
+5. Each remaining observation is one sample, also when its inputs are identical to those of another and whether or \
 not their labels agree.
-5. Report each group of observations you left out, with its number and the reason.
+6. Report each group of observations you left out, with its number and the reason.
 Write into the work folder:
 - {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/ holds only the inputs the spec lists. Store tabular inputs \
 as one CSV file with a column {ID_COLUMN_NAME}. Store inputs that are one file per sample in one subfolder, each \

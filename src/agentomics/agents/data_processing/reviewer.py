@@ -27,6 +27,9 @@ A label is converted only in a way the source documents.
 - When the documentation says that two collected files hold the same observations, because one republishes the \
 other or both come from the same original data, the samples come from one of them. Rows are not matched across \
 these two files.
+- When collected files from different sources measure the label on different scales or definitions, they are \
+harmonized only through a documented conversion; if they cannot be harmonized, the samples come from the source \
+that gives the better dataset for the spec and the other is left out.
 - Each remaining observation is one sample, also when its inputs are identical to those of another and whether or \
 not their labels agree.
 - Each group of observations that was left out is in the agent's output, with a sound reason.
