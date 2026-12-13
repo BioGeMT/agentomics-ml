@@ -47,10 +47,11 @@ def test_sample_missing_from_the_annotations_makes_the_folder_invalid(initialize
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
 
 
-def test_input_table_without_the_ids_of_the_labels_makes_the_folder_invalid(initialized_data_module_config):
+@pytest.mark.parametrize("table_content", ["id,measurement\na,1\n", "measurement\n1\n2\n"])
+def test_input_table_without_the_ids_of_the_labels_makes_the_folder_invalid(initialized_data_module_config, table_content):
     config = initialized_data_module_config
     write_processed_data(config, {"a": "benign", "b": "malignant"})
-    (config.samples_dir / INPUT_DIR_NAME / "data.csv").write_text("id,measurement\na,1\n", encoding="utf-8")
+    (config.samples_dir / INPUT_DIR_NAME / "data.csv").write_text(table_content, encoding="utf-8")
 
     with pytest.raises(ValueError, match="data.csv must be a CSV table"):
         validate_processed_data_directory(config, CLASSIFICATION_SPEC)

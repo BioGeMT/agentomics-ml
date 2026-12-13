@@ -40,8 +40,14 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataModule
         raise ValueError(f"{config.sample_annotations_path} does not exist")
     input_tables = sorted(path for path in input_dir.iterdir() if path.is_file())
     for table_path in [*input_tables, config.sample_annotations_path]:
-        table = pd.read_csv(table_path, dtype=str, keep_default_na=False)
-        if ID_COLUMN_NAME not in table.columns or sorted(table[ID_COLUMN_NAME]) != sorted(labels[ID_COLUMN_NAME]):
+        try:
+            table = pd.read_csv(table_path, usecols=[ID_COLUMN_NAME], dtype=str, keep_default_na=False)
+        except (ValueError, pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+            raise ValueError(
+                f"{table_path} must be a CSV table with a column {ID_COLUMN_NAME} that holds exactly the ids of "
+                f"{config.samples_dir / LABELS_FILE_NAME}, each once"
+            ) from error
+        if sorted(table[ID_COLUMN_NAME]) != sorted(labels[ID_COLUMN_NAME]):
             raise ValueError(
                 f"{table_path} must be a CSV table with a column {ID_COLUMN_NAME} that holds exactly the ids of "
                 f"{config.samples_dir / LABELS_FILE_NAME}, each once"
