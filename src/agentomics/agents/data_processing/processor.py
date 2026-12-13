@@ -38,9 +38,10 @@ the label, by the identifiers of the source.
 2. Keep each observation that has the inputs and the label the spec asks for. An observation that lacks the values \
 of only some of its inputs stays a sample, with those values left empty. Convert a label only in a way the source \
 documents: class codes to the classes of the spec, or units.
-3. When the documentation says that two collected files hold the same observations, because one republishes the \
-other or both come from the same original data, build the samples from one of them and leave the other out. Do not \
-match rows across these two files.
+3. When the documentation says that two collected files hold redundant representations of the same observations \
+(because one republishes the other or both come from the same original data), build the samples from one of them and \
+leave the other out; do not match rows across these two files. This applies only to redundant representations: files \
+that hold complementary information about the same observations must still be joined as in step 1.
 4. When collected files from different sources measure the label on different scales or definitions, harmonize them \
 when a documented conversion puts them on the same scale and meaning. When they cannot be harmonized, build the \
 samples from the source that gives the better dataset for the spec and leave the other out.
