@@ -13,7 +13,12 @@ from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_collection.capabilities import create_data_collection_capabilities
 from agentomics.agents.data_collection.reviewer import review_collected_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
-from agentomics.runtime.collected_data_directory import get_manifest_size_bytes, load_manifest
+from agentomics.runtime.collected_data_directory import (
+    get_manifest_size_bytes,
+    initialize_collected_data_directory,
+    load_manifest,
+    validate_collected_data_directory,
+)
 from agentomics.runtime.filesystem import ByteBudget
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps, create_download_file_tool
@@ -72,6 +77,11 @@ class DataCollectionStep(RuntimeStep, AgenticStepMixin):
     @property
     def step_dir(self) -> Path:
         return self.config.collected_data_dir
+
+    def on_step_start(self) -> None:
+        super().on_step_start()
+        initialize_collected_data_directory(self.config)
+        validate_collected_data_directory(self.config)
 
     def step_validators(self) -> list[Callable]:
         async def _require_non_empty_manifest(ctx: RunContext[DataCollectionDeps], result: DataCollectionOutput) -> DataCollectionOutput:

@@ -144,3 +144,17 @@ def test_collection_continues_after_page_reads_fail_in_a_row(initialized_data_mo
     asyncio.run(DataCollectionStep(initialized_data_module_config, SPEC, collector_model, create_reviewer_model([True])).run())
 
     assert [entry.path for entry in load_manifest(initialized_data_module_config)] == ["files/a.csv"]
+
+
+def test_collection_initializes_and_validates_its_directory_on_start(tmp_path):
+    config = DataModuleConfig(
+        workspace_dir=tmp_path,
+        collector_model_name="test-model",
+        processor_model_name="test-model",
+        reviewer_model_name="test-model",
+    )
+    (config.files_dir).mkdir(parents=True)
+    (config.files_dir / "untracked.csv").write_text("a\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="files/untracked.csv is not in the manifest"):
+        asyncio.run(DataCollectionStep(config, SPEC, create_failing_model(), create_failing_model()).run())

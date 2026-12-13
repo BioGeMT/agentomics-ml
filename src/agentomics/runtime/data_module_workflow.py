@@ -10,10 +10,6 @@ from pydantic_ai.models import Model
 from agentomics.agents.data_collection.collector import DataCollectionStep
 from agentomics.agents.data_processing.processor import DataProcessingStep
 from agentomics.cli.run import CONTAINER_CODEX_DIRECTORY
-from agentomics.runtime.collected_data_directory import (
-    initialize_collected_data_directory,
-    validate_collected_data_directory,
-)
 from agentomics.runtime.conda_utils import initialize_shared_environment
 from agentomics.runtime.filesystem import restore_host_ownership
 from agentomics.utils.config import Config
@@ -46,8 +42,6 @@ def run_data_module_workflow(
         collector_model = provider.create_model(config.collector_model_name, config.use_proxy, config.llm_response_timeout)
         processor_model = provider.create_model(config.processor_model_name, config.use_proxy, config.llm_response_timeout)
         reviewer_model = provider.create_model(config.reviewer_model_name, config.use_proxy, config.llm_response_timeout)
-        initialize_collected_data_directory(config)
-        validate_collected_data_directory(config)
         initialize_shared_environment(config.agent_environment_path, Config.AGENT_USER)
         asyncio.run(_run_steps(
             config=config,
