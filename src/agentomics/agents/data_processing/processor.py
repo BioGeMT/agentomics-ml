@@ -100,16 +100,13 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
             except ValueError as error:
                 raise ModelRetry(str(error)) from error
             return result
-        return [_require_valid_processed_data]
 
-    def build_validators(self) -> list[Callable]:
         async def _require_accepting_review(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
             review = await review_processed_data(self.config, self.spec, self.reviewer_model, result)
             if not review.accepted:
                 raise ModelRetry(f"A reviewer did not accept your samples:\n{review.model_dump_json(indent=2)}")
             return result
-        # The review runs only after the checks of the base class have passed, because it is the expensive check.
-        return [*super().build_validators(), _require_accepting_review]
+        return [_require_valid_processed_data, _require_accepting_review]
 
     def _build_user_prompt(self) -> str:
         return (
