@@ -43,8 +43,8 @@ def test_labels_that_do_not_fit_the_spec_make_the_folder_invalid(initialized_dat
         validate_processed_data_directory(initialized_data_module_config, spec)
 
 
-def test_sample_missing_from_the_annotations_makes_the_folder_invalid(initialized_data_module_config):
-    write_processed_data(initialized_data_module_config, {"a": "benign", "b": "malignant"}, annotation_ids=["a"])
+def test_sample_missing_from_the_metadata_makes_the_folder_invalid(initialized_data_module_config):
+    write_processed_data(initialized_data_module_config, {"a": "benign", "b": "malignant"}, metadata_ids=["a"])
 
     with pytest.raises(ValueError, match="exactly the ids"):
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)

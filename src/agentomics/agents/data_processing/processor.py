@@ -54,7 +54,7 @@ file named by its {ID_COLUMN_NAME}.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} has the columns {ID_COLUMN_NAME} and {LABEL_COLUMN_NAME}, \
 and one row per sample. If the spec lists classes, the labels are those classes, written as the spec writes them. \
 Otherwise the labels are numbers.
-- {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME} has a column {ID_COLUMN_NAME}, one row per sample, and one column \
+- {DataModuleConfig.SAMPLE_METADATA_FILENAME} has a column {ID_COLUMN_NAME}, one row per sample, and one column \
 for each identifier that a later split into training and test sets needs to keep samples together, such as the \
 patient or the protein of a sample. One of its columns gives samples with identical inputs the same value. It holds \
 no inputs and nothing derived from the labels.

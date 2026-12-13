@@ -175,8 +175,8 @@ def create_download_context(config: DataModuleConfig, max_bytes: int | None = No
     return RunContext(deps=DownloadDeps(config=config, byte_budget=byte_budget), model=TestModel(), usage=RunUsage())
 
 
-def write_processed_data(config: DataModuleConfig, labels: dict[str, str], annotation_ids: list[str] | None = None) -> None:
-    """Write samples with the given labels by id into the processed data folder, with annotations for annotation_ids or for every sample."""
+def write_processed_data(config: DataModuleConfig, labels: dict[str, str], metadata_ids: list[str] | None = None) -> None:
+    """Write samples with the given labels by id into the processed data folder, with metadata for metadata_ids or for every sample."""
     input_dir = config.samples_dir / INPUT_DIR_NAME
     input_dir.mkdir(parents=True)
     (input_dir / "data.csv").write_text("\n".join([ID_COLUMN_NAME, *labels]) + "\n", encoding="utf-8")
@@ -184,9 +184,9 @@ def write_processed_data(config: DataModuleConfig, labels: dict[str, str], annot
     (config.samples_dir / LABELS_FILE_NAME).write_text(
         "\n".join([f"{ID_COLUMN_NAME},{LABEL_COLUMN_NAME}", *label_rows]) + "\n", encoding="utf-8",
     )
-    annotation_rows = [f"{sample_id},a.csv" for sample_id in (labels if annotation_ids is None else annotation_ids)]
-    config.sample_annotations_path.write_text(
-        "\n".join([f"{ID_COLUMN_NAME},source", *annotation_rows]) + "\n", encoding="utf-8",
+    metadata_rows = [f"{sample_id},a.csv" for sample_id in (labels if metadata_ids is None else metadata_ids)]
+    config.sample_metadata_path.write_text(
+        "\n".join([f"{ID_COLUMN_NAME},source", *metadata_rows]) + "\n", encoding="utf-8",
     )
 
 

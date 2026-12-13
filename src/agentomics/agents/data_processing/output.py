@@ -10,7 +10,7 @@ from agentomics.utils.data_module_config import DataModuleConfig
 SAMPLE_TERMS = f"""An observation is one measured case in the collected files: a row of a table, or a file \
 together with its label. A sample is one observation stored under a unique {ID_COLUMN_NAME}: its inputs in \
 {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/, its label in {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} \
-and its row in {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME}."""
+and its row in {DataModuleConfig.SAMPLE_METADATA_FILENAME}."""
 
 
 class DataProcessingOutput(AgenticStepOutput):
@@ -19,7 +19,7 @@ class DataProcessingOutput(AgenticStepOutput):
         "How the label of a sample was derived from the collected files: the file, the column or measurement, "
         "the units, any conversion, and the conditions of measurement where they differ between samples"
     ))
-    annotation_columns: str = Field(description=f"What each column of the sample annotations other than {ID_COLUMN_NAME} holds")
+    metadata_columns: str = Field(description=f"What each column of {DataModuleConfig.SAMPLE_METADATA_FILENAME} other than {ID_COLUMN_NAME} holds")
     summary: str = Field(description=(
         "Which collected files the samples come from, each group of observations that was left out with its number "
         "and the reason, and what the spec asks for that the collected files do not provide"

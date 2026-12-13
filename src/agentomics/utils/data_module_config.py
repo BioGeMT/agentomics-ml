@@ -15,7 +15,7 @@ class DataModuleConfig:
     REVIEWS_FILENAME: ClassVar[str] = "reviews.jsonl"
     TRACES_DIRNAME: ClassVar[str] = "traces"
     SAMPLES_DIRNAME: ClassVar[str] = "samples"
-    SAMPLE_ANNOTATIONS_FILENAME: ClassVar[str] = "sample_annotations.csv"
+    SAMPLE_METADATA_FILENAME: ClassVar[str] = "sample_metadata.csv"
     BYTES_PER_GB: ClassVar[int] = 1_000_000_000
 
     DEFAULT_MAX_STEPS: ClassVar[int] = 100
@@ -82,8 +82,8 @@ class DataModuleConfig:
         return self.processing_work_dir / self.SAMPLES_DIRNAME
 
     @property
-    def sample_annotations_path(self) -> Path:
-        return self.processing_work_dir / self.SAMPLE_ANNOTATIONS_FILENAME
+    def sample_metadata_path(self) -> Path:
+        return self.processing_work_dir / self.SAMPLE_METADATA_FILENAME
 
     @property
     def processing_reviews_path(self) -> Path:

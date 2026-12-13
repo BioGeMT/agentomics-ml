@@ -43,7 +43,7 @@ REGRESSION_LABELS = {"a": "1.5", "b": "-2"}
 OUTPUT = DataProcessingOutput(
     sample_definition="One patient, a row of the table.",
     label_definition="The diagnosis column of a.csv.",
-    annotation_columns="source: the collected file of the sample.",
+    metadata_columns="source: the collected file of the sample.",
     summary="All 2 rows of files/a.csv are samples.",
 )
 

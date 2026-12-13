@@ -33,7 +33,7 @@ that gives the better dataset for the spec and the other is left out.
 - Each remaining observation is one sample, also when its inputs are identical to those of another and whether or \
 not their labels agree.
 - Each group of observations that was left out is in the agent's output, with a sound reason.
-- {DataModuleConfig.SAMPLE_ANNOTATIONS_FILENAME} has one column for each identifier that a later split into training \
+- {DataModuleConfig.SAMPLE_METADATA_FILENAME} has one column for each identifier that a later split into training \
 and test sets needs to keep samples together, and one column that gives samples with identical inputs the same \
 value. It holds no inputs and nothing derived from the labels.
 Accept when all of these hold. Otherwise list what to fix, each issue with the files or samples it concerns \

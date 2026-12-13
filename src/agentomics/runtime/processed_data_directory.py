@@ -36,10 +36,10 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataModule
     if symlinks:
         raise ValueError(f"{config.processing_work_dir} must hold files, not symlinks: {symlinks}")
     labels = _validate_and_read_processed_labels(config, spec)
-    if not config.sample_annotations_path.is_file():
-        raise ValueError(f"{config.sample_annotations_path} does not exist")
+    if not config.sample_metadata_path.is_file():
+        raise ValueError(f"{config.sample_metadata_path} does not exist")
     input_tables = sorted(path for path in input_dir.iterdir() if path.is_file())
-    for table_path in [*input_tables, config.sample_annotations_path]:
+    for table_path in [*input_tables, config.sample_metadata_path]:
         try:
             table = pd.read_csv(table_path, usecols=[ID_COLUMN_NAME], dtype=str, keep_default_na=False)
         except (ValueError, pd.errors.EmptyDataError, pd.errors.ParserError) as error:
