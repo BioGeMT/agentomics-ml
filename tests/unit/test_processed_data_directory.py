@@ -83,6 +83,16 @@ def test_samples_folder_that_is_a_symlink_makes_the_folder_invalid(initialized_d
         validate_processed_data_directory(config, CLASSIFICATION_SPEC)
 
 
+def test_symlink_in_the_work_folder_makes_the_folder_invalid(initialized_data_module_config, tmp_path):
+    config = initialized_data_module_config
+    write_processed_data(config, {"a": "benign", "b": "malignant"})
+    (tmp_path / "outside.csv").write_text("id\n", encoding="utf-8")
+    (config.processing_work_dir / "leftover_link.csv").symlink_to(tmp_path / "outside.csv")
+
+    with pytest.raises(ValueError, match="not symlinks"):
+        validate_processed_data_directory(config, CLASSIFICATION_SPEC)
+
+
 def test_missing_samples_make_the_folder_invalid(initialized_data_module_config):
     with pytest.raises(ValueError, match="must be a folder that holds the data of the samples"):
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)

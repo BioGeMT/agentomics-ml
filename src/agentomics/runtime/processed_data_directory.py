@@ -32,11 +32,9 @@ def validate_processed_data_directory(config: DataModuleConfig, spec: DataModule
     if not input_dir.is_dir() or not any(input_dir.iterdir()):
         raise ValueError(f"{input_dir} must be a folder that holds the data of the samples")
     validate_split_entries(config.samples_dir, DataModuleConfig.SAMPLES_DIRNAME)
-    symlinks = find_symlinks_in_dir(config.samples_dir, include_root=True) + [
-        path for path in [config.sample_annotations_path] if path.is_symlink()
-    ]
+    symlinks = find_symlinks_in_dir(config.processing_work_dir, include_root=True)
     if symlinks:
-        raise ValueError(f"The samples and the sample annotations must be files, not symlinks: {symlinks}")
+        raise ValueError(f"{config.processing_work_dir} must hold files, not symlinks: {symlinks}")
     labels = _validate_and_read_processed_labels(config, spec)
     if not config.sample_annotations_path.is_file():
         raise ValueError(f"{config.sample_annotations_path} does not exist")
