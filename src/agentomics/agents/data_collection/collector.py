@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
@@ -19,7 +20,7 @@ from agentomics.runtime.collected_data_directory import (
     load_manifest,
     validate_collected_data_directory,
 )
-from agentomics.runtime.filesystem import ByteBudget
+from agentomics.runtime.filesystem import ByteBudget, chown_tree_to_root
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import DownloadDeps, create_download_file_tool
 from agentomics.utils.data_module_config import DataModuleConfig
@@ -82,6 +83,10 @@ class DataCollectionStep(RuntimeStep, AgenticStepMixin):
         super().on_step_start()
         initialize_collected_data_directory(self.config)
         validate_collected_data_directory(self.config)
+
+    def on_step_success(self, output: Any) -> None:
+        super().on_step_success(output)
+        chown_tree_to_root(self.step_dir)
 
     def step_validators(self) -> list[Callable]:
         async def _require_non_empty_manifest(ctx: RunContext[DataCollectionDeps], result: DataCollectionOutput) -> DataCollectionOutput:

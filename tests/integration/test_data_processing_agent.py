@@ -131,16 +131,21 @@ def test_samples_are_not_reviewed_when_the_work_folder_holds_a_symlink(data_modu
     assert not config.processing_reviews_path.exists()
 
 
-def test_rerun_gives_the_agent_user_the_files_of_the_failed_attempt_and_root_the_collected_files(data_module_config_with_collected_file):
+def test_rerun_gives_the_agent_user_the_work_folder_and_returns_ownership_to_root_on_completion(data_module_config_with_collected_file):
     config = data_module_config_with_collected_file
     write_processed_data(config, CLASSIFICATION_LABELS)
     # After a run, the host user owns the workspace; nobody stands in for the host user.
-    subprocess.run(["chown", "-R", "nobody", str(config.collected_data_dir), str(config.processed_data_dir)], check=True)
+    subprocess.run(["chown", "-R", "nobody", str(config.processed_data_dir)], check=True)
+    owners_during_run = []
 
-    asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, create_model_calling_output_tool(OUTPUT), create_reviewer_model([True])).run())
+    def respond(_messages, info: AgentInfo) -> ModelResponse:
+        owners_during_run.append((config.samples_dir / LABELS_FILE_NAME).owner())
+        return create_response_calling_output_tool(info, OUTPUT)
 
-    assert (config.samples_dir / LABELS_FILE_NAME).owner() == Config.AGENT_USER
-    assert (config.files_dir / "a.csv").owner() == "root"
+    asyncio.run(DataProcessingStep(config, CLASSIFICATION_SPEC, FunctionModel(respond), create_reviewer_model([True])).run())
+
+    assert owners_during_run == [Config.AGENT_USER]
+    assert (config.samples_dir / LABELS_FILE_NAME).owner() == "root"
 
 
 def test_finished_processing_is_not_processed_again(data_module_config_with_collected_file):

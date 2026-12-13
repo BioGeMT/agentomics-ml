@@ -13,7 +13,7 @@ from agentomics.datasets.data_contract import (
     validate_and_read_labels,
     validate_split_entries,
 )
-from agentomics.runtime.filesystem import find_symlinks_in_dir
+from agentomics.runtime.filesystem import chown_tree_to_root, find_symlinks_in_dir
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
 
@@ -21,6 +21,7 @@ from agentomics.utils.data_module_spec import DataModuleSpec
 def initialize_processed_data_directory(config: DataModuleConfig, agent_user: str) -> None:
     config.processing_traces_dir.mkdir(parents=True, exist_ok=True)
     config.processing_work_dir.mkdir(exist_ok=True)
+    chown_tree_to_root(config.processed_data_dir)
     # Only the work folder, so that the agent cannot change the output, traces and reviews of its step.
     # Recursive, so that a rerun can change the files of a failed attempt, which the host user owns after a run.
     subprocess.run(["chown", "-R", agent_user, str(config.processing_work_dir)], check=True)

@@ -11,7 +11,7 @@ from agentomics.agents.data_collection.collector import DataCollectionStep
 from agentomics.agents.data_processing.processor import DataProcessingStep
 from agentomics.cli.run import CONTAINER_CODEX_DIRECTORY
 from agentomics.runtime.conda_utils import initialize_shared_environment
-from agentomics.runtime.filesystem import restore_host_ownership
+from agentomics.runtime.filesystem import chown_tree_to_root, restore_host_ownership
 from agentomics.utils.config import Config
 from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
@@ -42,6 +42,8 @@ def run_data_module_workflow(
         collector_model = provider.create_model(config.collector_model_name, config.use_proxy, config.llm_response_timeout)
         processor_model = provider.create_model(config.processor_model_name, config.use_proxy, config.llm_response_timeout)
         reviewer_model = provider.create_model(config.reviewer_model_name, config.use_proxy, config.llm_response_timeout)
+        config.workspace_dir.mkdir(parents=True, exist_ok=True)
+        chown_tree_to_root(config.workspace_dir)
         initialize_shared_environment(config.agent_environment_path, Config.AGENT_USER)
         asyncio.run(_run_steps(
             config=config,

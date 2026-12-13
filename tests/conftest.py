@@ -12,6 +12,7 @@ import pytest
 from agentomics.datasets.dataset_preparation import prepare_dataset
 from agentomics.run_agent import initialize_run
 from agentomics.runtime.collected_data_directory import initialize_collected_data_directory
+from agentomics.runtime.filesystem import chown_tree_to_root
 from agentomics.runtime.conda_utils import (
     create_environment_from_descriptor,
     initialize_shared_environment,
@@ -182,6 +183,7 @@ def initialized_data_module_config() -> Iterator[DataModuleConfig]:
             reviewer_model_name="test-model",
         )
         initialize_collected_data_directory(config)
+        chown_tree_to_root(config.workspace_dir)
         yield config
 
 

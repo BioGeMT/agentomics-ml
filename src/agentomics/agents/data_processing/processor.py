@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from pydantic_ai import ModelRetry, RunContext, Tool
 from pydantic_ai.models import Model
@@ -86,9 +87,11 @@ class DataProcessingStep(RuntimeStep, AgenticStepMixin):
 
     def on_step_start(self) -> None:
         super().on_step_start()
-        # The agent's code runs as the agent user, which owns its work folder and can only read the rest of the workspace.
-        chown_tree_to_root(self.config.workspace_dir)
         initialize_processed_data_directory(self.config, Config.AGENT_USER)
+
+    def on_step_success(self, output: Any) -> None:
+        super().on_step_success(output)
+        chown_tree_to_root(self.step_dir)
 
     def step_validators(self) -> list[Callable]:
         async def _require_valid_processed_data(ctx: RunContext, result: DataProcessingOutput) -> DataProcessingOutput:
