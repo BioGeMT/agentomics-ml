@@ -1,7 +1,10 @@
 import pytest
 
 from agentomics.datasets.data_contract import INPUT_DIR_NAME
-from agentomics.runtime.processed_data_directory import validate_processed_data_directory
+from agentomics.runtime.processed_data_directory import (
+    summarize_processed_labels,
+    validate_processed_data_directory,
+)
 from agentomics.utils.data_module_spec import DataModuleSpec
 from tests.helpers import write_processed_data
 
@@ -97,3 +100,33 @@ def test_symlink_in_the_work_folder_makes_the_folder_invalid(initialized_data_mo
 def test_missing_samples_make_the_folder_invalid(initialized_data_module_config):
     with pytest.raises(ValueError, match="must be a folder that holds the data of the samples"):
         validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
+
+
+def test_summarize_processed_labels_counts_every_class_including_zero_sample_classes(initialized_data_module_config):
+    spec = DataModuleSpec(
+        task_type="classification", description="d", inputs=["i"], label="l", classes=["benign", "malignant", "uncertain"],
+    )
+    write_processed_data(initialized_data_module_config, {"a": "benign", "b": "malignant", "c": "benign"})
+
+    assert summarize_processed_labels(initialized_data_module_config, spec) == {
+        "benign": 2,
+        "malignant": 1,
+        "uncertain": 0,
+    }
+
+
+def test_summarize_processed_labels_returns_regression_statistics(initialized_data_module_config):
+    write_processed_data(initialized_data_module_config, {"a": "1", "b": "3", "c": "5"})
+
+    summary = summarize_processed_labels(initialized_data_module_config, REGRESSION_SPEC)
+
+    assert summary == pytest.approx({
+        "count": 3.0,
+        "mean": 3.0,
+        "std": 2.0,
+        "min": 1.0,
+        "25%": 2.0,
+        "50%": 3.0,
+        "75%": 4.0,
+        "max": 5.0,
+    })
