@@ -231,7 +231,11 @@ class ConditionalGenerationTask(MLTask):
     def score_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> dict[str, float]:
         split = self._validate_split(split_dir, task_metadata)
         predictions = self._read_predictions(split.requests, predictions_path, task_metadata)
-        split = replace(split, references=_resolve_payload_paths(split.references, split_dir))
+        split = replace(
+            split,
+            requests=_resolve_payload_paths(split.requests, split_dir / INPUT_DIR_NAME),
+            references=_resolve_payload_paths(split.references, split_dir),
+        )
         predictions = _resolve_payload_paths(predictions, predictions_path.parent)
         return self._get_scorer(task_metadata).score(split, predictions)
 
