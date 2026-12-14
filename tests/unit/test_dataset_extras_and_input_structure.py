@@ -3,9 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from agentomics.datasets.data_contract import record_input_dir_structure
+from agentomics.datasets.data_contract import record_input_dir_structure, validate_input_structure
 from agentomics.datasets.dataset_preparation import prepare_dataset
-from agentomics.utils.ml_tasks.classification import ClassificationTask
 
 
 def test_input_structure_records_only_top_level_files_and_directories(tmp_path: Path):
@@ -20,40 +19,24 @@ def test_input_structure_records_only_top_level_files_and_directories(tmp_path: 
     assert structure == ["data.csv", "images/"]
 
 
-def test_split_contract_accepts_symlinked_samples_in_matching_directory(
-    tmp_path: Path,
-):
+def test_input_structure_accepts_symlinked_samples_in_matching_directory(tmp_path: Path):
     source_audio = tmp_path / "source" / "validation.wav"
     source_audio.parent.mkdir()
     source_audio.write_text("validation audio", encoding="utf-8")
-    validation_split = tmp_path / "validation"
-    validation_audio = validation_split / "input" / "audio"
+    input_dir = tmp_path / "input"
+    validation_audio = input_dir / "audio"
     validation_audio.mkdir(parents=True)
     (validation_audio / "validation.wav").symlink_to(source_audio)
-    (validation_split / "labels.csv").write_text(
-        "id,numeric_label\nvalidation,0\n",
-        encoding="utf-8",
-    )
 
-    ClassificationTask()._validate_splits(
-        {"validation": validation_split},
-        expected_input_structure=["audio/"],
-    )
+    validate_input_structure(input_dir, expected_structure=["audio/"])
 
 
-def test_split_contract_distinguishes_file_from_directory(tmp_path: Path):
-    validation_split = tmp_path / "validation"
-    (validation_split / "input" / "data").mkdir(parents=True)
-    (validation_split / "labels.csv").write_text(
-        "id,numeric_label\nvalidation-0,0\n",
-        encoding="utf-8",
-    )
+def test_input_structure_distinguishes_file_from_directory(tmp_path: Path):
+    input_dir = tmp_path / "input"
+    (input_dir / "data").mkdir(parents=True)
 
-    with pytest.raises(ValueError):
-        ClassificationTask()._validate_splits(
-            {"validation": validation_split},
-            expected_input_structure=["data"],
-        )
+    with pytest.raises(ValueError, match="Input structure"):
+        validate_input_structure(input_dir, expected_structure=["data"])
 
 
 @pytest.mark.parametrize(
