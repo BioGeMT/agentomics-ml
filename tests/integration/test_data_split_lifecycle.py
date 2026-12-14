@@ -98,7 +98,7 @@ def prepared_generation_dataset_run_config(
     config_factory: Callable[..., Config],
     tmp_path: Path,
 ) -> Config:
-    """Initialize a run on a prepared conditional generation dataset that has no validation split."""
+    """Initialize a run on a prepared generation dataset that has no validation split."""
     source_dir = tmp_path / "datasets" / "commands"
     input_dir = source_dir / "train" / "input"
     input_dir.mkdir(parents=True)
@@ -114,7 +114,7 @@ def prepared_generation_dataset_run_config(
         ],
     )
     (source_dir / "metadata.json").write_text(
-        json.dumps({"task_type": "conditional_generation", "task_metadata": {"scorer": "exact_match"}}),
+        json.dumps({"task_type": "generation", "task_metadata": {"scorer": "exact_match"}}),
         encoding="utf-8",
     )
     prepared_dir = tmp_path / "prepared" / source_dir.name

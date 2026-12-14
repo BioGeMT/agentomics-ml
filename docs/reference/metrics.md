@@ -192,7 +192,7 @@ Rank correlation between predictions and true values.
 
 ---
 
-## Conditional Generation Metrics
+## Generation Metrics
 
 ### Exact Match (EXACT_MATCH)
 

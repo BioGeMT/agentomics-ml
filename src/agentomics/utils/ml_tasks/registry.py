@@ -1,11 +1,11 @@
 from agentomics.utils.ml_tasks.base import MLTask
 from agentomics.utils.ml_tasks.classification import ClassificationTask
-from agentomics.utils.ml_tasks.conditional_generation import ConditionalGenerationTask
+from agentomics.utils.ml_tasks.generation import GenerationTask
 from agentomics.utils.ml_tasks.regression import RegressionTask
 
 
 _TASK_REGISTRY: dict[str, MLTask] = {
-    task.name: task for task in (ClassificationTask(), RegressionTask(), ConditionalGenerationTask())
+    task.name: task for task in (ClassificationTask(), RegressionTask(), GenerationTask())
 }
 
 

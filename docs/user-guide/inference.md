@@ -93,9 +93,9 @@ new_samples/
 └── labels.csv        # optional (id,label or id,numeric_label) -> enables metrics
 ```
 
-For a conditional generation run, `--input` is a split folder with
+For a generation run, `--input` is a split folder with
 `input/requests.jsonl` and, for metrics, `references.jsonl` (see
-[Conditional Generation Datasets](datasets.md#conditional-generation-datasets)),
+[Generation Datasets](datasets.md#generation-datasets)),
 and the predictions are written as JSON Lines. File-backed prediction records
 contain a `path` relative to the output manifest. Keep the payload directory
 alongside the manifest when moving or saving the results.

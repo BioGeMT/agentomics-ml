@@ -58,7 +58,7 @@ def test_dataset_listing_counts_requests_for_declared_generation_task(tmp_path: 
     input_dir.mkdir(parents=True)
     (input_dir / "requests.jsonl").write_text('{"id": "a", "value": 42}\n', encoding="utf-8")
     (dataset / "train/labels.csv").write_text("id,label\na,1\nb,2\n", encoding="utf-8")
-    (dataset / "metadata.json").write_text('{"task_type": "conditional_generation"}', encoding="utf-8")
+    (dataset / "metadata.json").write_text('{"task_type": "generation"}', encoding="utf-8")
 
     [info] = get_all_datasets_info(tmp_path)
 
@@ -66,13 +66,13 @@ def test_dataset_listing_counts_requests_for_declared_generation_task(tmp_path: 
     assert info["train_rows"] == 1
 
 
-def test_interactive_preparation_of_labels_does_not_accept_conditional_generation(
+def test_interactive_preparation_of_labels_does_not_accept_generation(
     default_dataset_dir: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
     (default_dataset_dir / "metadata.json").unlink()
-    answers = iter(["conditional_generation", "classification"])
+    answers = iter(["generation", "classification"])
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
 

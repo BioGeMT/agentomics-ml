@@ -9,7 +9,7 @@ from tests.helpers import write_jsonl
 
 @pytest.mark.parametrize("output_format", ["inline", "file"])
 def test_internal_inference_validates_before_publishing_payloads(tmp_path, monkeypatch, output_format):
-    task = get_task("conditional_generation")
+    task = get_task("generation")
     split = tmp_path / "split"
     write_jsonl(split / "input/requests.jsonl", [{"id": "q", "value": "input"}])
     output = tmp_path / task.prediction_filename

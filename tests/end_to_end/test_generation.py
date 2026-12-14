@@ -4,7 +4,7 @@ from agentomics.datasets.generation_manifest import ManifestRecord, write_manife
 from tests.support.cli import scripted_run_arguments
 
 
-def test_conditional_generation_runs_with_split_and_held_out_evaluation(cli, tmp_path):
+def test_generation_runs_with_split_and_held_out_evaluation(cli, tmp_path):
     dataset = tmp_path / "datasets" / "commands"
     samples = {
         "train": [("jump twice", "JUMP JUMP"), ("walk twice", "WALK WALK"), ("jump two times", "JUMP JUMP")],
@@ -21,12 +21,12 @@ def test_conditional_generation_runs_with_split_and_held_out_evaluation(cli, tmp
         write_manifest(directory / "input" / "requests.jsonl", requests)
         write_manifest(directory / "references.jsonl", references)
     (dataset / "metadata.json").write_text(json.dumps({
-        "task_type": "conditional_generation",
+        "task_type": "generation",
         "task_metadata": {"scorer": "exact_match", "output_schema": {"type": "string"}},
     }), encoding="utf-8")
 
     workspace = tmp_path / "workspace"
-    cli(scripted_run_arguments(dataset, workspace, "scripted-conditional-generation", val_metric="EXACT_MATCH"), tmp_path)
+    cli(scripted_run_arguments(dataset, workspace, "scripted-generation", val_metric="EXACT_MATCH"), tmp_path)
 
     snapshot = workspace / "best_iteration_snapshot"
     prediction_path = snapshot / "eval_predictions_test.jsonl"

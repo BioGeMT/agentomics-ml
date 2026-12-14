@@ -38,7 +38,7 @@ class ScriptedProvider(Provider):
             )
 
             build_step_response = build_workflow_failure_step_response
-        elif config.task_type == "conditional_generation":
+        elif config.task_type == "generation":
             from tests.support.scripted_generation import build_generation_step_response
 
             build_step_response = build_generation_step_response

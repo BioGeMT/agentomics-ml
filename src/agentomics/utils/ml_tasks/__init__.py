@@ -1,9 +1,9 @@
 """Machine learning tasks and their shared lookup interface."""
 from agentomics.utils.ml_tasks.base import MLTask
 from agentomics.utils.ml_tasks.classification import ClassificationTask
-from agentomics.utils.ml_tasks.conditional_generation import (
+from agentomics.utils.ml_tasks.generation import (
     GENERATION_SCORERS,
-    ConditionalGenerationTask,
+    GenerationTask,
     GenerationScorer,
 )
 from agentomics.utils.ml_tasks.regression import RegressionTask
@@ -18,7 +18,7 @@ from agentomics.utils.ml_tasks.registry import (
 __all__ = [
     "MLTask",
     "ClassificationTask",
-    "ConditionalGenerationTask",
+    "GenerationTask",
     "GENERATION_SCORERS",
     "GenerationScorer",
     "RegressionTask",

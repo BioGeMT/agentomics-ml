@@ -107,10 +107,10 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
 }
 
 
-class ConditionalGenerationTask(MLTask):
+class GenerationTask(MLTask):
     """Generate outputs for each request, scored by the scorer that `task_metadata["scorer"]` names."""
 
-    name = "conditional_generation"
+    name = "generation"
     reference_filename = REFERENCES_FILE_NAME
     prediction_filename = PREDICTIONS_FILE_NAME
 
@@ -304,7 +304,7 @@ class ConditionalGenerationTask(MLTask):
         )
 
     def validate_collection_classes(self, classes: list[str] | None) -> None:
-        raise ValueError("Data collection does not support conditional generation datasets")
+        raise ValueError("Data collection does not support generation datasets")
 
 
 def _resolve_payload_paths(records: dict[str, ManifestRecord], directory: Path) -> dict[str, ManifestRecord]:

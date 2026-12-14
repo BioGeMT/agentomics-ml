@@ -324,7 +324,7 @@ def generate_cogs_files(dataset_name: str = "cogs") -> None:
         write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
         write_manifest(input_dir.parent / REFERENCES_FILE_NAME, references)
 
-    _write_metadata(dataset_dir, "conditional_generation", {
+    _write_metadata(dataset_dir, "generation", {
         "scorer": "exact_match",
         "output_schema": {"type": "string"},
     })

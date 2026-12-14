@@ -152,7 +152,7 @@ dataset, then automatically evaluates the best iteration on it after training.
 
 Agentomics does not infer task type from generic input files. If you do not
 provide `metadata.json`, pass `--task-type classification` or
-`--task-type regression` to `agentomics-run` (conditional generation datasets
+`--task-type regression` to `agentomics-run` (generation datasets
 always need `metadata.json`, see below), or select the task type when
 prompted in an interactive run. For classification datasets, Agentomics derives
 class IDs from `labels.csv`.
@@ -195,9 +195,9 @@ Each ID in `labels.csv` matches the `patient_id` column in the input CSV.
 - Consider models that handle high-dimensional data
 ```
 
-## Conditional Generation Datasets
+## Generation Datasets
 
-In a conditional generation dataset, the model generates one or more outputs
+In a generation dataset, the model generates one or more outputs
 for each request, such as the answer to a question. Each split
 holds the requests in `input/requests.jsonl` and the expected outputs in
 `references.jsonl`, next to `input/`:
@@ -241,7 +241,7 @@ same form as the references, with one record for each output. Both
 
 ```json
 {
-  "task_type": "conditional_generation",
+  "task_type": "generation",
   "task_metadata": {
     "scorer": "exact_match",
     "output_schema": {"type": "string"}

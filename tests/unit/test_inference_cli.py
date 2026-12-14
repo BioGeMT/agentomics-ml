@@ -49,7 +49,7 @@ def test_inference_requires_one_iteration_when_artifacts_are_supplied(tmp_path: 
 
 
 def _write_split(split: Path, task_type: str) -> None:
-    if task_type == "conditional_generation":
+    if task_type == "generation":
         (split / "input").mkdir(parents=True)
         (split / "input" / "requests.jsonl").write_text('{"id": "a", "value": "input"}\n', encoding="utf-8")
         (split / "references.jsonl").write_text('{"id": "r", "request_id": "a", "value": "x"}\n', encoding="utf-8")
@@ -57,10 +57,10 @@ def _write_split(split: Path, task_type: str) -> None:
         write_split_folder(split)
 
 
-@pytest.fixture(params=["regression", "conditional_generation"])
+@pytest.fixture(params=["regression", "generation"])
 def inference_arguments(request, tmp_path: Path, config_factory):
     task = get_task(request.param)
-    task_metadata = {"scorer": "exact_match"} if task.name == "conditional_generation" else {}
+    task_metadata = {"scorer": "exact_match"} if task.name == "generation" else {}
     config = config_factory(task_type=task.name, task_metadata=task_metadata)
     save_config_to_file(config)
     split = tmp_path / "test"
@@ -112,10 +112,10 @@ def test_inference_refuses_references_that_the_model_container_could_read(infere
 def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_factory, capsys, monkeypatch):
     scorer = GenerationScorer("SCORE", {}, lambda split, predictions: {}, lambda split: None)
     monkeypatch.setitem(GENERATION_SCORERS, "file_scorer", scorer)
-    config = config_factory(task_type="conditional_generation", task_metadata={"scorer": "file_scorer"})
+    config = config_factory(task_type="generation", task_metadata={"scorer": "file_scorer"})
     save_config_to_file(config)
     split = tmp_path / "test"
-    _write_split(split, "conditional_generation")
+    _write_split(split, "generation")
     output_dir = split / "files"
     output_dir.mkdir()
     (output_dir / "target.bin").write_bytes(b"target")
@@ -132,7 +132,7 @@ def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_fa
 
 def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, config_factory, monkeypatch):
     config = config_factory(
-        task_type="conditional_generation", task_metadata={"output_format": "file", "output_count": 1},
+        task_type="generation", task_metadata={"output_format": "file", "output_count": 1},
     )
     save_config_to_file(config)
     iteration = Path("run/iteration_1")
