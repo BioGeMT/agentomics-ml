@@ -110,6 +110,7 @@ class ValidationEvaluationStep(AgentomicsStep):
                     inference_script_path=inference_script_path,
                     training_artifacts_dir=training_artifacts_dir,
                     task=task,
+                    task_metadata=self.config.task_metadata,
                 )
                 if result.returncode != 0:
                     raise AgentScriptFailed(f"Inference on {evaluation_stage} failed: {str(result)}")

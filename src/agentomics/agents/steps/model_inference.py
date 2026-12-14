@@ -138,6 +138,7 @@ class ModelInferenceStep(AgentomicsAgenticStep):
                     inference_script_path=self.config.current_step_dir / "inference.py",
                     training_artifacts_dir=Path(model_training.path_to_artifacts_dir),
                     task=task,
+                    task_metadata=self.config.task_metadata,
                 )
             except ValueError as error:
                 raise ModelRetry(str(error)) from error
@@ -145,13 +146,6 @@ class ModelInferenceStep(AgentomicsAgenticStep):
                 print("DRY RUN EVAL FAIL during inference:", inference_result.stderr)
                 message = collapse_repeated_lines(f"Inference script validation failed: {str(inference_result)}")
                 raise ModelRetry(concise_output(message))
-            if not output_path.is_file():
-                inference_summary = concise_output(collapse_repeated_lines(str(inference_result)))
-                raise ModelRetry(f"Inference doesn't produce predictions. Stderr/stdout: {inference_summary}")
-            try:
-                task.validate_predictions(split_path, output_path, self.config.task_metadata)
-            except ValueError as error:
-                raise ModelRetry(str(error)) from error
             self._compute_dry_run_metrics(
                 output_path=output_path,
                 split_dir=split_path,

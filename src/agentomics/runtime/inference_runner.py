@@ -8,6 +8,7 @@ from agentomics.utils.ml_tasks.base import MLTask
 from agentomics.runtime.conda_utils import run_python_in_environment
 from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.exceptions import AgentScriptFailed
+from agentomics.utils.text_processing_utils import collapse_repeated_lines, concise_output
 from agentomics.datasets.data_contract import INPUT_DIR_NAME
 
 
@@ -33,6 +34,7 @@ def run_inference_script(
         check=check,
         environment=environment,
     )
+
 def run_inference_on_split(
     split_path: Path,
     output_path: Path,
@@ -40,6 +42,7 @@ def run_inference_on_split(
     inference_script_path: Path,
     training_artifacts_dir: Path,
     task: MLTask,
+    task_metadata: dict,
 ):
     input_path = split_path / INPUT_DIR_NAME
     if not input_path.is_dir():
@@ -53,9 +56,14 @@ def run_inference_on_split(
             output_path=staged_output,
             artifacts_dir=training_artifacts_dir,
         )
-        if result.returncode != 0 and staged_output != output_path:
-            if staged_output.is_file() or staged_output.is_symlink():
+        if result.returncode != 0:
+            if staged_output != output_path and (staged_output.is_file() or staged_output.is_symlink()):
                 staged_output.unlink()
+            return result
+        if not staged_output.is_file():
+            summary = concise_output(collapse_repeated_lines(str(result)))
+            raise ValueError(f"Inference doesn't produce predictions. Stderr/stdout: {summary}")
+        task.validate_predictions(split_path, staged_output, task_metadata)
     return result
 
 def compute_metrics(
