@@ -22,7 +22,9 @@ from agentomics.datasets.data_contract import (
 from agentomics.datasets.generation_manifest import (
     REFERENCES_FILE_NAME,
     REQUESTS_FILE_NAME,
+    GenerationRequest,
     ManifestRecord,
+    Payload,
     write_manifest,
 )
 from agentomics.runtime.filesystem import write_atomically
@@ -319,7 +321,7 @@ def generate_cogs_files(dataset_name: str = "cogs") -> None:
         requests, references = [], []
         for index, (sentence, form) in enumerate(rows):
             request_id = f"{split}-{index}"
-            requests.append(ManifestRecord(id=request_id, value=sentence))
+            requests.append(GenerationRequest(id=request_id, input=Payload(value=sentence)))
             references.append(ManifestRecord(id=f"{request_id}-reference", request_id=request_id, value=form))
         write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
         write_manifest(input_dir.parent / REFERENCES_FILE_NAME, references)

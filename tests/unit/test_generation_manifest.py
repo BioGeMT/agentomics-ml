@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -5,12 +6,13 @@ import pytest
 from agentomics.datasets.generation_manifest import (
     ManifestRecord,
     read_manifest,
+    read_requests,
     validate_output_counts,
     write_manifest,
 )
 from tests.helpers import write_jsonl
 
-REQUESTS = [{"id": "a", "value": None, "output_count": 2}, {"id": "b", "value": None}]
+REQUESTS = [{"id": "a", "output_count": 2}, {"id": "b"}]
 PREDICTIONS = [
     {"id": "a1", "request_id": "a", "value": {"x": 1}},
     {"id": "a2", "request_id": "a", "value": False},
@@ -29,7 +31,7 @@ PREDICTIONS = [
 def test_predictions_need_the_requested_output_count_for_known_requests(tmp_path, predictions, error):
     write_jsonl(tmp_path / "requests.jsonl", REQUESTS)
     write_jsonl(tmp_path / "predictions.jsonl", predictions)
-    requests = read_manifest(tmp_path / "requests.jsonl", requests=True)
+    requests = read_requests(tmp_path / "requests.jsonl")
     records = read_manifest(tmp_path / "predictions.jsonl")
 
     if error is None:
@@ -42,30 +44,48 @@ def test_predictions_need_the_requested_output_count_for_known_requests(tmp_path
 @pytest.mark.parametrize(
     ("rows", "error"),
     [
-        ([{"id": "a", "value": "hello"}, {"id": "a", "value": "hello"}], r"requests\.jsonl:2: duplicate id"),
-        ([{"id": "a", "value": "hello", "path": "images/a.png"}], "exactly one of value or path"),
-        ([{"id": "a", "path": "images/missing.png"}], "path must name a file"),
-        ([{"id": "a", "path": "../outside.png"}], "path must stay within"),
-        ([{"id": "a", "path": "requests.jsonl"}], "cannot point to its own manifest"),
+        ([], "at least one request is required"),
+        ([{"id": "a"}, {"id": "a"}], r"requests\.jsonl:2: duplicate id"),
+        ([{"id": "a", "value": "hello"}], "unexpected fields: value"),
+        ([{"id": "a", "path": "a.png"}], "unexpected fields: path"),
+        ([{"id": "a", "input": None}], "expected a JSON object"),
+        ([{"id": "a", "condition": {}}], "exactly one of value or path"),
+        ([{"id": "a", "input": {"value": None, "path": "a.png"}}], "exactly one of value or path"),
+        ([{"id": "a", "condition": {"path": "missing.png"}}], "path must name a file"),
+        ([{"id": "a", "input": {"path": "../outside.png"}}], "path must stay within"),
+        ([{"id": "a", "condition": {"path": "requests.jsonl"}}], "cannot point to its own manifest"),
     ],
 )
 def test_invalid_requests_are_rejected(tmp_path, rows, error):
     (tmp_path / "outside.png").write_bytes(b"png")
     input_dir = tmp_path / "input"
     write_jsonl(input_dir / "requests.jsonl", rows)
-    (input_dir / "images").mkdir()
-    (input_dir / "images/a.png").write_bytes(b"png")
 
     with pytest.raises(ValueError, match=error):
-        read_manifest(input_dir / "requests.jsonl", requests=True)
+        read_requests(input_dir / "requests.jsonl")
+
+
+def test_request_manifest_round_trips_optional_inputs_and_conditions(tmp_path):
+    rows = [
+        {"id": "a", "output_count": 3},
+        {"id": "b", "input": {"value": None}},
+        {"id": "c", "condition": {"value": {"class": "cat"}}},
+        {"id": "d", "input": {"path": "a.png"}, "condition": {"value": "ink"}},
+    ]
+    (tmp_path / "a.png").write_bytes(b"png")
+    manifest = tmp_path / "requests.jsonl"
+    write_jsonl(manifest, rows)
+    requests = read_requests(manifest)
+    assert requests["d"].input.path == Path("a.png")
+
+    write_manifest(manifest, requests.values())
+    assert [json.loads(line) for line in manifest.read_text().splitlines()] == rows
 
 
 def test_non_request_file_payloads_require_opt_in(tmp_path):
     (tmp_path / "a.png").write_bytes(b"png")
-    write_jsonl(tmp_path / "requests.jsonl", [{"id": "a", "path": "a.png"}])
     write_jsonl(tmp_path / "references.jsonl", [{"id": "r", "request_id": "a", "path": "a.png"}])
 
-    assert read_manifest(tmp_path / "requests.jsonl", requests=True)["a"].path == Path("a.png")
     with pytest.raises(ValueError, match="unexpected fields: path"):
         read_manifest(tmp_path / "references.jsonl")
 

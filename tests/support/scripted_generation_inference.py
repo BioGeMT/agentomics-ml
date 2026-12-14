@@ -16,7 +16,7 @@ def main():
     model = json.loads((args.artifacts_dir / "model.json").read_text(encoding="utf-8"))
     with (args.input / "requests.jsonl").open(encoding="utf-8") as source, args.output.open("w", encoding="utf-8") as output:
         for row in map(json.loads, source):
-            value = model["lookup"].get(row["value"].split()[0], model["default"])
+            value = model["lookup"].get(row["input"]["value"].split()[0], model["default"])
             for index in range(row.get("output_count", 1)):
                 output.write(json.dumps({"id": f"{row['id']}-{index}", "request_id": row["id"], "value": value}) + "\n")
     print("Predictions generated using trained artifacts")

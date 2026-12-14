@@ -214,22 +214,26 @@ datasets/cogs/
 └── dataset_description.md
 ```
 
-Both files hold one JSON object per line. A request has an `id` and a `value`,
-and may set its own `output_count`. A reference has an `id`, the `request_id`
-of its request and a `value`:
+Each line in `input/requests.jsonl` has a unique string `id`. An optional
+`output_count` overrides the dataset default for that request. Supply an
+`input` to transform a starting sample, a `condition` to guide generation,
+both, or neither for unconditional generation. Each supplied field contains
+exactly one inline JSON `value` or file `path` relative to `input/`.
+Requests cannot have a top-level `value` or `path`.
 
-```text
-{"id": "q1", "value": "2 + 3"}
-{"id": "q1-reference", "request_id": "q1", "value": "5"}
+```jsonl
+{"id": "q1", "output_count": 3}
+{"id": "q2", "condition": {"value": "watercolor"}}
+{"id": "q3", "input": {"path": "images/q3.png"}}
+{"id": "q4", "input": {"path": "images/q4.png"}, "condition": {"value": "watercolor"}}
 ```
 
-Each record can contain an inline JSON `value` or a `path` to a file relative
-to its manifest. Request files live inside `input/`. Reference files live
-inside the split directory, outside `input/`. For example, a request can point
-to an image:
+Each line in `references.jsonl` has its own `id`, a `request_id` and a
+top-level `value` or `path`. Reference files must stay inside the split
+directory and outside `input/`.
 
-```text
-{"id": "q2", "path": "images/q2.png"}
+```jsonl
+{"id": "ref-4", "request_id": "q4", "path": "targets/q4.png"}
 ```
 
 When Agentomics writes a split, it copies only the files referenced by its
@@ -237,7 +241,7 @@ selected requests and references. The model writes `predictions.jsonl` in the
 same form as the references, with one record for each output. Both
 `exact_match` and `output_schema` require inline prediction values.
 
-`metadata.json` must name the task type and the scorer in `task_metadata`:
+For inline text outputs, `metadata.json` can select the `exact_match` scorer as follows.
 
 ```json
 {

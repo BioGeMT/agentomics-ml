@@ -11,7 +11,7 @@ from tests.helpers import write_jsonl
 def test_internal_inference_validates_before_publishing_payloads(tmp_path, monkeypatch, output_format):
     task = get_task("generation")
     split = tmp_path / "split"
-    write_jsonl(split / "input/requests.jsonl", [{"id": "q", "value": "input"}])
+    write_jsonl(split / "input/requests.jsonl", [{"id": "q", "input": {"value": "input"}}])
     output = tmp_path / task.prediction_filename
 
     def generate(*, output_path, **kwargs):

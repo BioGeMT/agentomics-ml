@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 
 from agentomics.cli.inference import build_parser, run_inference_in_docker
-from agentomics.datasets.generation_manifest import read_manifest
+from agentomics.datasets.generation_manifest import read_manifest, read_requests
 from agentomics.runtime.inference_workflow import run_inference_workflow
 from agentomics.runtime.read_write_utils import save_config_to_file
 from agentomics.utils.ml_tasks import GENERATION_SCORERS, GenerationScorer, get_task
@@ -51,7 +51,7 @@ def test_inference_requires_one_iteration_when_artifacts_are_supplied(tmp_path: 
 def _write_split(split: Path, task_type: str) -> None:
     if task_type == "generation":
         (split / "input").mkdir(parents=True)
-        (split / "input" / "requests.jsonl").write_text('{"id": "a", "value": "input"}\n', encoding="utf-8")
+        (split / "input" / "requests.jsonl").write_text('{"id": "a", "input": {"value": "input"}}\n', encoding="utf-8")
         (split / "references.jsonl").write_text('{"id": "r", "request_id": "a", "value": "x"}\n', encoding="utf-8")
     else:
         write_split_folder(split)
@@ -142,7 +142,7 @@ def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, c
     guesses = tmp_path / "predictions.jsonl"
 
     def generate(*, input_path, output_path, **kwargs):
-        request_id, = read_manifest(input_path / "requests.jsonl", requests=True)
+        request_id, = read_requests(input_path / "requests.jsonl")
         if request_id != "missing":
             (output_path.parent / "result.bin").write_text(request_id, encoding="utf-8")
         write_jsonl(output_path, [{"id": "p", "request_id": request_id, "path": "result.bin"}])
@@ -152,7 +152,7 @@ def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, c
     payloads = []
     for request_id in ("first", "second", "missing"):
         split = tmp_path / request_id
-        write_jsonl(split / "input/requests.jsonl", [{"id": request_id, "value": "input"}])
+        write_jsonl(split / "input/requests.jsonl", [{"id": request_id, "input": {"value": "input"}}])
         arguments = Namespace(
             agent_dir=Path(config.workspace_dir), input_path=split, output=guesses,
             iteration_dir=iteration, artifacts_dir=None, all_iterations=False, cpu_only=True,

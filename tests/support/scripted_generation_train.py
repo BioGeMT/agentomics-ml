@@ -12,7 +12,7 @@ def main():
     args = parser.parse_args()
 
     with (args.train_data / "input/requests.jsonl").open(encoding="utf-8") as stream:
-        tokens = {row["id"]: row["value"].split()[0] for row in map(json.loads, stream)}
+        tokens = {row["id"]: row["input"]["value"].split()[0] for row in map(json.loads, stream)}
     counts = defaultdict(Counter)
     totals = Counter()
     with (args.train_data / "references.jsonl").open(encoding="utf-8") as stream:

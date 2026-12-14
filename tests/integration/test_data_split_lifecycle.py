@@ -12,7 +12,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from agentomics.agents.steps.data_split import DataSplitOutput, DataSplitStep
 from agentomics.datasets.dataset_preparation import prepare_dataset
-from agentomics.datasets.generation_manifest import ManifestRecord, write_manifest
+from agentomics.datasets.generation_manifest import GenerationRequest, ManifestRecord, Payload, write_manifest
 from agentomics.datasets.generation_split import read_generation_split
 from agentomics.run_agent import initialize_run
 from agentomics.runtime.read_write_utils import (
@@ -104,7 +104,7 @@ def prepared_generation_dataset_run_config(
     input_dir.mkdir(parents=True)
     write_manifest(
         input_dir / "requests.jsonl",
-        [ManifestRecord(id=f"train-{index}", value=f"request {index}") for index in range(2)],
+        [GenerationRequest(id=f"train-{index}", input=Payload(value=f"request {index}")) for index in range(2)],
     )
     write_manifest(
         source_dir / "train" / "references.jsonl",

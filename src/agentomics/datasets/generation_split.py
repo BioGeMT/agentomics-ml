@@ -3,6 +3,7 @@
 import json
 import shutil
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,8 +11,11 @@ from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.datasets.generation_manifest import (
     REFERENCES_FILE_NAME,
     REQUESTS_FILE_NAME,
+    GenerationRequest,
     ManifestRecord,
+    Payload,
     read_manifest,
+    read_requests,
     validate_request_links,
     write_manifest,
 )
@@ -47,15 +51,15 @@ def read_request_selection(split_path: Path, step_dir: Path) -> set[str]:
 @dataclass(frozen=True)
 class GenerationSplit:
     directory: Path
-    requests: dict[str, ManifestRecord]
+    requests: dict[str, GenerationRequest]
     references: dict[str, ManifestRecord]
 
 
-def read_generation_requests(input_dir: Path) -> dict[str, ManifestRecord]:
+def read_generation_requests(input_dir: Path) -> dict[str, GenerationRequest]:
     path = input_dir / REQUESTS_FILE_NAME
     if not path.resolve().is_relative_to(input_dir.resolve()):
         raise ValueError(f"{path}: request manifest must stay inside input/")
-    return read_manifest(path, requests=True)
+    return read_requests(path)
 
 
 def read_generation_split(directory: Path) -> GenerationSplit:
@@ -85,7 +89,7 @@ def read_generation_references(path: Path) -> dict[str, ManifestRecord]:
     return references
 
 
-def _copy_payloads(records: list[ManifestRecord], source: Path, destination: Path) -> None:
+def _copy_payloads(records: Iterable[Payload], source: Path, destination: Path) -> None:
     for path in {record.path for record in records if record.path is not None}:
         (destination / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source / path, destination / path)
@@ -98,7 +102,8 @@ def write_generation_split(source: GenerationSplit, request_ids: set[str], desti
     input_dir = destination / INPUT_DIR_NAME
     input_dir.mkdir(parents=True)
     requests = [record for record in source.requests.values() if record.id in request_ids]
-    _copy_payloads(requests, source.directory / INPUT_DIR_NAME, input_dir)
+    payloads = (item for request in requests for item in (request.input, request.condition) if item is not None)
+    _copy_payloads(payloads, source.directory / INPUT_DIR_NAME, input_dir)
     write_manifest(input_dir / REQUESTS_FILE_NAME, requests)
     references = [record for record in source.references.values() if record.request_id in request_ids]
     _copy_payloads(references, source.directory, destination)

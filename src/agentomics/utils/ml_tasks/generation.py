@@ -11,6 +11,7 @@ from agentomics.datasets.generation_manifest import (
     PREDICTIONS_FILE_NAME,
     REFERENCES_FILE_NAME,
     REQUESTS_FILE_NAME,
+    GenerationRequest,
     ManifestRecord,
     output_count,
     read_manifest,
@@ -145,7 +146,7 @@ class GenerationTask(MLTask):
         return split
 
     def _read_predictions(
-        self, requests: dict[str, ManifestRecord], predictions_path: Path, task_metadata: dict,
+        self, requests: dict[str, GenerationRequest], predictions_path: Path, task_metadata: dict,
     ) -> dict[str, ManifestRecord]:
         predictions = read_manifest(predictions_path, allow_file_payloads=True)
         validate_output_counts(requests, predictions, task_metadata["output_count"])
@@ -272,8 +273,10 @@ class GenerationTask(MLTask):
         return (
             f"Each split contains {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and {self.reference_filename} "
             f"alongside {INPUT_DIR_NAME}/. "
-            "Reference samples link to requests by request_id. A record can store a JSON value inline "
-            "or a file path relative to its manifest. Reference files must stay outside input/."
+            "Each request has a unique id and optional input, condition and output_count. "
+            "Each input or condition contains exactly one of value (inline JSON) or path (relative to input/). "
+            "If both are absent, generate unconditionally. References link to requests by request_id "
+            "and store value or path directly. Reference files must stay outside input/."
         )
 
     def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
@@ -307,8 +310,7 @@ class GenerationTask(MLTask):
         raise ValueError("Data collection does not support generation datasets")
 
 
-def _resolve_payload_paths(records: dict[str, ManifestRecord], directory: Path) -> dict[str, ManifestRecord]:
-    return {
-        key: record if record.path is None else replace(record, path=(directory / record.path).resolve())
-        for key, record in records.items()
-    }
+def _resolve_payload_paths[T: GenerationRequest | ManifestRecord](
+    records: dict[str, T], directory: Path,
+) -> dict[str, T]:
+    return {key: record.resolved(directory) for key, record in records.items()}

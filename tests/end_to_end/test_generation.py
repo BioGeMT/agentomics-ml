@@ -1,6 +1,6 @@
 import json
 
-from agentomics.datasets.generation_manifest import ManifestRecord, write_manifest
+from agentomics.datasets.generation_manifest import GenerationRequest, ManifestRecord, Payload, write_manifest
 from tests.support.cli import scripted_run_arguments
 
 
@@ -16,7 +16,7 @@ def test_generation_runs_with_split_and_held_out_evaluation(cli, tmp_path):
         requests, references = [], []
         for number, (command, answer) in enumerate(rows):
             request_id = f"{split}-{number}"
-            requests.append(ManifestRecord(id=request_id, value=command, output_count=2))
+            requests.append(GenerationRequest(id=request_id, input=Payload(value=command), output_count=2))
             references.append(ManifestRecord(id=f"ref-{number}", request_id=request_id, value=answer))
         write_manifest(directory / "input" / "requests.jsonl", requests)
         write_manifest(directory / "references.jsonl", references)

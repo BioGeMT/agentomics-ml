@@ -56,7 +56,7 @@ def test_dataset_listing_counts_requests_for_declared_generation_task(tmp_path: 
     dataset = tmp_path / "generation"
     input_dir = dataset / "train/input"
     input_dir.mkdir(parents=True)
-    (input_dir / "requests.jsonl").write_text('{"id": "a", "value": 42}\n', encoding="utf-8")
+    (input_dir / "requests.jsonl").write_text('{"id": "a", "input": {"value": 42}}\n', encoding="utf-8")
     (dataset / "train/labels.csv").write_text("id,label\na,1\nb,2\n", encoding="utf-8")
     (dataset / "metadata.json").write_text('{"task_type": "generation"}', encoding="utf-8")
 
