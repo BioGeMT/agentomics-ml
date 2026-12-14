@@ -61,6 +61,8 @@ class GenerationScorer:
 
 def _validate_exact_match_split(split: GenerationSplit) -> None:
     references = split.references
+    if any(reference.path is not None for reference in references.values()):
+        raise ValueError(f"{split.directory}: exact_match requires inline reference values")
     referenced_ids = {reference.request_id for reference in references.values()}
     for request_id in sorted(split.requests.keys() - referenced_ids):
         raise ValueError(f"{split.directory}: exact_match requires a reference for request {request_id!r}")

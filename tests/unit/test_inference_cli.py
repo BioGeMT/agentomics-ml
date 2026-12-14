@@ -10,7 +10,7 @@ from agentomics.cli.inference import build_parser, run_inference_in_docker
 from agentomics.datasets.generation_manifest import read_manifest
 from agentomics.runtime.inference_workflow import run_inference_workflow
 from agentomics.runtime.read_write_utils import save_config_to_file
-from agentomics.utils.ml_tasks import get_task
+from agentomics.utils.ml_tasks import GENERATION_SCORERS, GenerationScorer, get_task
 from tests.helpers import write_jsonl, write_split_folder
 
 
@@ -109,8 +109,10 @@ def test_inference_refuses_references_that_the_model_container_could_read(infere
     assert "outside input/, --agent-dir, --artifacts-dir and the --output folder" in capsys.readouterr().err
 
 
-def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_factory, capsys):
-    config = config_factory(task_type="conditional_generation", task_metadata={"scorer": "exact_match"})
+def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_factory, capsys, monkeypatch):
+    scorer = GenerationScorer("SCORE", {}, lambda split, predictions: {}, lambda split: None)
+    monkeypatch.setitem(GENERATION_SCORERS, "file_scorer", scorer)
+    config = config_factory(task_type="conditional_generation", task_metadata={"scorer": "file_scorer"})
     save_config_to_file(config)
     split = tmp_path / "test"
     _write_split(split, "conditional_generation")

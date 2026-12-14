@@ -120,6 +120,18 @@ def test_predictions_must_follow_the_output_schema(tmp_path):
         TASK.validate_predictions(split, tmp_path / "predictions.jsonl", task_metadata)
 
 
+def test_exact_match_rejects_file_references_before_training_and_inference(tmp_path):
+    _write_generation_dataset(tmp_path, METADATA)
+    split = tmp_path / "train"
+    (split / "target.txt").write_text("answer", encoding="utf-8")
+    write_jsonl(split / "references.jsonl", [{"id": "r", "request_id": "a", "path": "target.txt"}])
+
+    with pytest.raises(ValueError, match="exact_match requires inline reference values"):
+        check_dataset(tmp_path)
+    with pytest.raises(ValueError, match="exact_match requires inline reference values"):
+        TASK.prepare_inference_split(split, tmp_path, PREPARED_METADATA, label_column=None)
+
+
 def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
     split = tmp_path / "test"
     write_jsonl(split / "input/requests.jsonl", [{"id": "a", "path": "request.bin"}])
