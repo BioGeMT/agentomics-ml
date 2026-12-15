@@ -27,15 +27,16 @@ from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.data_module_spec import DataModuleSpec
 
 
-PROCESSOR_SYSTEM_PROMPT = f"""You build the samples for the machine-learning task of the spec in the user prompt, \
-from collected files. {SAMPLE_TERMS}
-The collected data folder holds the files as their sources publish them, in {DataModuleConfig.FILES_DIRNAME}/, and \
-{DataModuleConfig.MANIFEST_FILENAME} lists them with their sources. You can read the collected data folder and \
-cannot change it. Write and run your code in the work folder.
-Follow these rules:
+PROCESSOR_SYSTEM_PROMPT = f"""You build samples for the machine-learning task in the user prompt's spec from the \
+collected data folder.
+
+{SAMPLE_TERMS}
+
+The collected data folder holds {DataModuleConfig.FILES_DIRNAME}/ and {DataModuleConfig.MANIFEST_FILENAME} (which lists \
+the files with their sources). Write and run your code in the work folder.
+
 {SAMPLE_BUILDING_RULES}
-Use only the collected files, and search the web only for how to read them. Do not split the samples into training \
-and test sets. Do not make up what the collected files lack: report it.
+
 When you are done, give your output."""
 
 
