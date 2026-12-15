@@ -29,29 +29,30 @@ def initialize_processed_data_directory(config: DataModuleConfig, agent_user: st
 
 def validate_processed_data_directory(config: DataModuleConfig, spec: DataModuleSpec) -> None:
     input_dir = config.samples_dir / INPUT_DIR_NAME
-    if not input_dir.is_dir() or not any(input_dir.iterdir()):
+    if not input_dir.is_dir() or not any(path.is_file() for path in input_dir.rglob("*")):
         raise ValueError(f"{input_dir} must be a folder that holds the data of the samples")
     validate_split_entries(config.samples_dir, DataModuleConfig.SAMPLES_DIRNAME)
     symlinks = find_symlinks_in_dir(config.processing_work_dir, include_root=True)
     if symlinks:
         raise ValueError(f"{config.processing_work_dir} must hold files, not symlinks: {symlinks}")
     labels = _validate_and_read_processed_labels(config, spec)
+    _validate_sample_metadata(config, labels)
+    # TODO: check for exact duplicates in code once the mapping from id to input data is machine-readable.
+
+
+def _validate_sample_metadata(config: DataModuleConfig, labels: pd.DataFrame) -> None:
     if not config.sample_metadata_path.is_file():
         raise ValueError(f"{config.sample_metadata_path} does not exist")
-    input_tables = sorted(path for path in input_dir.iterdir() if path.is_file())
-    for table_path in [*input_tables, config.sample_metadata_path]:
-        try:
-            table = pd.read_csv(table_path, usecols=[ID_COLUMN_NAME], dtype=str, keep_default_na=False)
-        except (ValueError, pd.errors.EmptyDataError, pd.errors.ParserError) as error:
-            raise ValueError(
-                f"{table_path} must be a CSV table with a column {ID_COLUMN_NAME} that holds exactly the ids of "
-                f"{config.samples_dir / LABELS_FILE_NAME}, each once"
-            ) from error
-        if sorted(table[ID_COLUMN_NAME]) != sorted(labels[ID_COLUMN_NAME]):
-            raise ValueError(
-                f"{table_path} must be a CSV table with a column {ID_COLUMN_NAME} that holds exactly the ids of "
-                f"{config.samples_dir / LABELS_FILE_NAME}, each once"
-            )
+    invalid_message = (
+        f"{config.sample_metadata_path} must be a CSV table with a column {ID_COLUMN_NAME} that holds exactly the ids of "
+        f"{config.samples_dir / LABELS_FILE_NAME}, each once"
+    )
+    try:
+        table = pd.read_csv(config.sample_metadata_path, usecols=[ID_COLUMN_NAME], dtype=str, keep_default_na=False)
+    except (ValueError, pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+        raise ValueError(invalid_message) from error
+    if sorted(table[ID_COLUMN_NAME]) != sorted(labels[ID_COLUMN_NAME]):
+        raise ValueError(invalid_message)
 
 
 def _validate_and_read_processed_labels(config: DataModuleConfig, spec: DataModuleSpec) -> pd.DataFrame:

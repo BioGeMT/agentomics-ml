@@ -43,20 +43,71 @@ def test_labels_that_do_not_fit_the_spec_make_the_folder_invalid(initialized_dat
         validate_processed_data_directory(initialized_data_module_config, spec)
 
 
-def test_sample_missing_from_the_metadata_makes_the_folder_invalid(initialized_data_module_config):
-    write_processed_data(initialized_data_module_config, {"a": "benign", "b": "malignant"}, metadata_ids=["a"])
-
-    with pytest.raises(ValueError, match="exactly the ids"):
-        validate_processed_data_directory(initialized_data_module_config, CLASSIFICATION_SPEC)
-
-
-@pytest.mark.parametrize("table_content", ["id,measurement\na,1\n", "measurement\n1\n2\n"])
-def test_input_table_without_the_ids_of_the_labels_makes_the_folder_invalid(initialized_data_module_config, table_content):
+@pytest.mark.parametrize(
+    "metadata_content",
+    [
+        "id,source\na,a.csv\n",
+        "source\na.csv\nb.csv\n",
+        "id,source\na,a.csv\na,a.csv\nb,a.csv\n",
+        "id,source\na,a.csv\nb,a.csv\nc,a.csv\n",
+        "",
+    ],
+)
+def test_metadata_without_the_ids_of_the_labels_makes_the_folder_invalid(initialized_data_module_config, metadata_content):
     config = initialized_data_module_config
     write_processed_data(config, {"a": "benign", "b": "malignant"})
-    (config.samples_dir / INPUT_DIR_NAME / "data.csv").write_text(table_content, encoding="utf-8")
+    config.sample_metadata_path.write_text(metadata_content, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="data.csv must be a CSV table"):
+    with pytest.raises(ValueError, match="exactly the ids"):
+        validate_processed_data_directory(config, CLASSIFICATION_SPEC)
+
+
+def test_missing_metadata_file_makes_the_folder_invalid(initialized_data_module_config):
+    config = initialized_data_module_config
+    write_processed_data(config, {"a": "benign", "b": "malignant"})
+    config.sample_metadata_path.unlink()
+
+    with pytest.raises(ValueError, match="does not exist"):
+        validate_processed_data_directory(config, CLASSIFICATION_SPEC)
+
+
+def test_metadata_with_reordered_ids_is_valid(initialized_data_module_config):
+    config = initialized_data_module_config
+    write_processed_data(config, {"a": "benign", "b": "malignant"})
+    config.sample_metadata_path.write_text("id,source\nb,a.csv\na,a.csv\n", encoding="utf-8")
+
+    validate_processed_data_directory(config, CLASSIFICATION_SPEC)
+
+
+@pytest.mark.parametrize(
+    "input_files",
+    [
+        {"a.fasta": ">a\nACGT\n", "b.fasta": ">b\nTGCA\n"},
+        {"seqs/a.fasta": ">a\nACGT\n", "seqs/b.fasta": ">b\nTGCA\n"},
+        {"data.csv": "id,measurement\na,1\na,2\n"},
+    ],
+)
+def test_flexible_input_folder_layouts_are_valid(initialized_data_module_config, input_files):
+    config = initialized_data_module_config
+    write_processed_data(config, {"a": "benign", "b": "malignant"})
+    input_dir = config.samples_dir / INPUT_DIR_NAME
+    (input_dir / "data.csv").unlink()
+    for rel_path, content in input_files.items():
+        target = input_dir / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    validate_processed_data_directory(config, CLASSIFICATION_SPEC)
+
+
+def test_input_folder_with_only_an_empty_subfolder_makes_the_folder_invalid(initialized_data_module_config):
+    config = initialized_data_module_config
+    write_processed_data(config, {"a": "benign", "b": "malignant"})
+    input_dir = config.samples_dir / INPUT_DIR_NAME
+    (input_dir / "data.csv").unlink()
+    (input_dir / "empty_subdir").mkdir()
+
+    with pytest.raises(ValueError, match="must be a folder that holds the data of the samples"):
         validate_processed_data_directory(config, CLASSIFICATION_SPEC)
 
 
