@@ -6,7 +6,7 @@
 [![Docker](https://img.shields.io/docker/v/biogemt/agentomics?sort=semver&label=Docker&logo=docker&logoColor=white&color=2f5bd3&labelColor=1c1f24)](https://hub.docker.com/r/biogemt/agentomics)
 [![License: MIT](https://img.shields.io/badge/License-MIT-555555?labelColor=1c1f24)](LICENSE)
 
-Agentomics is an autonomous agent for developing supervised machine learning models on biomedical datasets. Given a folder-based dataset and an optional task description, it explores the data, iterates on representations and model architectures inside Docker, and saves a trained model, standalone training and inference scripts, and Markdown and PDF reports.
+Agentomics is an autonomous agent for developing supervised machine learning models. Given a dataset and an optional task description, it explores the data, iterates on representations and model architectures, and outputs a trained model, including training and inference scripts. Final PDF report shows achieved metrics and what happened during the run.
 
 Project site: [agentomicsml.com](https://agentomicsml.com/)<br>
 Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agentomics-ml/)
@@ -20,11 +20,7 @@ Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agent
 [![Download for Linux (AppImage)](https://img.shields.io/badge/Linux-AppImage-C8641E?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-x86_64.AppImage) x64<br>
 [![Download for Linux (.deb)](https://img.shields.io/badge/Linux-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-amd64.deb) amd64
 
-The desktop app bundles the CLI, so a separate Python installation is not needed. [Docker](https://docs.docker.com/get-docker/) must be installed and running (Docker Desktop with Linux containers on Windows), and the first run downloads the `biogemt/agentomics` image.
-
-1. Open **Settings** and connect ChatGPT (Codex) or add an OpenRouter API key.
-2. Select **New Run** to try the built-in breast cancer example or pick a [prepared dataset folder](https://biogemt.github.io/agentomics-ml/user-guide/datasets/).
-3. Choose the number of iterations and start the run.
+[Docker](https://docs.docker.com/get-docker/) must be installed and running.
 
 ## How It Works
 
@@ -32,9 +28,9 @@ The desktop app bundles the CLI, so a separate Python installation is not needed
   <img src="https://raw.githubusercontent.com/BioGeMT/agentomics-ml/main/docs/assets/agentomics-overview.png" alt="Overview of the Agentomics model development workflow" width="65%">
 </p>
 
-1. Provide a folder-based training split (tabular data, images, or sequences), optional validation and test splits, and an optional task description or [supplementary materials](https://biogemt.github.io/agentomics-ml/user-guide/datasets/#supplementary-optional) such as dataset papers, helper scripts, or foundation-model notes.
-2. Agentomics runs inside a Docker container with read-only dataset mounts, exploring the data, building representations, and iteratively training and evaluating models for classification or regression.
-3. Each run outputs the best trained model, training and inference scripts, the conda environment, and Markdown and PDF reports. When a test split is provided, it stays hidden from the agent during development and is evaluated in a separate container afterward.
+1. Provide a training split (tabular data, images, sequences, ...), optional validation and test splits, and an optional task description or [supplementary materials](https://biogemt.github.io/agentomics-ml/user-guide/datasets/#supplementary-optional) such as dataset papers, helper scripts, or foundation-models.
+2. Agentomics runs inside a Docker container with read-only dataset mounts. No input is needed from your side.
+3. Each run outputs the best trained model, training and inference scripts, the conda environment, and reports. When a test split is provided, it stays hidden from the agent during development and is evaluated in a separate container afterwards.
 
 ## Command-Line Interface
 
@@ -79,28 +75,14 @@ outputs/<agent_id>/
 │   │   └── splits/
 │   └── iteration_*/
 └── reports/
-    ├── all_iterations.md
     ├── all_iterations.pdf
-    ├── best_iteration.md
-    ├── best_iteration.pdf
-    ├── markdown/
-    │   └── iteration_N.md
-    └── pdf/
-        ├── iteration_N.pdf
-        └── plots/
-            └── all_iterations_metrics.png
+    └── best_iteration.pdf
 ```
 
-Use `best_iteration_snapshot/` for inference or re-training. `run/` keeps the full iterative workspace, and `reports/` contains the all-iteration summary and per-iteration reports.
-
-## Roadmap
+## Contributing
 
 Agentomics is in active development. Report bugs or suggest features in [GitHub Issues](https://github.com/BioGeMT/agentomics-ml/issues), read [CONTRIBUTING.md](CONTRIBUTING.md) to contribute, or [email us](mailto:martinekvlastimil95@gmail.com).
 
-Planned work includes:
-
-- Better local model support and configuration
-- Remote GPU support for GCP
 
 ## Citation
 
