@@ -47,6 +47,7 @@ def _prepare_fork(
             target_workspace_dir=workspace_directory,
             fork_from_step=arguments.fork_from_step,
             fork_from_iteration=arguments.fork_from_iteration,
+            require_remaining_iterations=arguments.iterations is None,
         )
 
 
@@ -108,7 +109,6 @@ def _finalize_temporary_api_key(
 
 def _execute_workflow(
     arguments: argparse.Namespace,
-    agent_id: str,
     workspace_directory: Path,
 ) -> int:
     list_mode = (
@@ -146,7 +146,7 @@ def run_workflow(arguments: argparse.Namespace) -> int:
         _prepare_fork(arguments, agent_id, workspace_directory)
         if arguments.use_provisioning_key:
             temporary_key_hash = _create_temporary_api_key(arguments.spend_limit)
-        return _execute_workflow(arguments, agent_id, workspace_directory)
+        return _execute_workflow(arguments, workspace_directory)
     finally:
         if temporary_key_hash is not None:
             _finalize_temporary_api_key(

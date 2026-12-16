@@ -16,7 +16,19 @@ from agentomics.runtime.conda_utils import (
     create_environment_from_descriptor,
     initialize_shared_environment,
 )
-from agentomics.runtime.read_write_utils import get_next_iteration_index
+from agentomics.runtime.git_checkpoints import (
+    commit_iteration_end,
+    commit_step_checkpoint,
+    initialize_repo_if_needed,
+)
+from agentomics.runtime.read_write_utils import (
+    archive_current_iteration,
+    get_next_iteration_index,
+    initialize_current_iteration_state,
+    initialize_current_iteration_workspace,
+    save_config_to_file,
+    update_current_iteration_state,
+)
 from agentomics.runtime.run_lifecycle import prepare_iteration_workspace
 from agentomics.tools.data_collection.discard_file_tool import create_discard_file_tool
 from agentomics.tools.data_collection.download_file_tool import create_download_file_tool
@@ -109,6 +121,22 @@ def initialized_run_config(default_agent_config: Config) -> Config:
         },
     )
     return default_agent_config
+
+
+@pytest.fixture
+def finished_run(tmp_path, config_factory) -> Path:
+    """A run that finished all 5 planned iterations, with a step checkpoint in each."""
+    config = config_factory(agent_id="source", workspace_dir=str(tmp_path / "source"), iterations=5)
+    save_config_to_file(config)
+    initialize_repo_if_needed(config)
+    for iteration in range(5):
+        initialize_current_iteration_workspace(config)
+        initialize_current_iteration_state(config, started_at=100.0)
+        commit_step_checkpoint(config, iteration, step_id="data_split")
+        update_current_iteration_state(config, ended_at=110.0, status="success")
+        archive_current_iteration(config, iteration)
+        commit_iteration_end(config, iteration)
+    return Path(config.workspace_dir)
 
 
 @pytest.fixture
