@@ -1,5 +1,11 @@
 # Agentomics
 
+[![Tests](https://github.com/BioGeMT/agentomics-ml/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/BioGeMT/agentomics-ml/actions/workflows/tests.yml)
+[![Desktop app](https://github.com/BioGeMT/agentomics-ml/actions/workflows/desktop.yml/badge.svg)](https://github.com/BioGeMT/agentomics-ml/actions/workflows/desktop.yml)
+[![Documentation](https://github.com/BioGeMT/agentomics-ml/actions/workflows/docs.yml/badge.svg?branch=main)](https://biogemt.github.io/agentomics-ml/)
+[![PyPI version](https://img.shields.io/pypi/v/agentomics)](https://pypi.org/project/agentomics/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Agentomics autonomously develops supervised machine learning models for biomedical datasets. Give it a dataset and an optional description of the task; it experiments with models and training strategies, then produces a trained model, inference code, and reports of the results.
 
 Use the **desktop app** to start a run and follow its progress, or use the **command-line interface** for terminal-based workflows.
