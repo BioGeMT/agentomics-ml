@@ -9,7 +9,9 @@
 
 Agentomics is an autonomous agent for developing supervised machine learning models on biomedical datasets. Given a folder-based dataset and an optional task description, it explores the data, iterates on representations and model architectures inside Docker, and saves a trained model, standalone training and inference scripts, and Markdown and PDF reports.
 
-**Published in *Bioinformatics* (ISMB 2026, Washington, DC).** See [Martinek *et al.* (2026)](https://doi.org/10.1093/bioinformatics/btag250) for results on protein engineering, drug discovery, and regulatory genomics benchmarks, including comparisons with human-developed models. Project site at [agentomicsml.com](https://agentomicsml.com/) and documentation at [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agentomics-ml/).
+Project site at [agentomicsml.com](https://agentomicsml.com/) and documentation at [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agentomics-ml/).
+
+**Published in *Bioinformatics* (ISMB 2026, Washington, DC).** See [Martinek *et al.* (2026)](https://doi.org/10.1093/bioinformatics/btag250) for results on protein engineering, drug discovery, and regulatory genomics benchmarks, including comparisons with human-developed models.
 
 ## Desktop App
 
@@ -18,7 +20,7 @@ Agentomics is an autonomous agent for developing supervised machine learning mod
 [![Download for Linux (AppImage)](https://img.shields.io/badge/Linux-AppImage-2f5bd3?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-x86_64.AppImage)
 [![Download for Linux (.deb)](https://img.shields.io/badge/Linux-.deb-2f5bd3?style=for-the-badge&logo=debian&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-amd64.deb)
 
-Installers target macOS (Apple Silicon), Windows (x64), and Linux (x64 / amd64). See [Releases](https://github.com/BioGeMT/agentomics-ml/releases) for version notes and the [desktop app guide](https://biogemt.github.io/agentomics-ml/developer/desktop-app/) for signing details.
+Installers target macOS (Apple Silicon), Windows (x64), and Linux (x64 / amd64). See [Releases](https://github.com/BioGeMT/agentomics-ml/releases) for version notes.
 
 The desktop app bundles the CLI, so a separate Python installation is not needed. [Docker](https://docs.docker.com/get-docker/) must be installed and running (Docker Desktop with Linux containers on Windows), and the first run downloads the `biogemt/agentomics` image.
 
