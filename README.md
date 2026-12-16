@@ -1,23 +1,18 @@
 # Agentomics
 
-[![Tests](https://github.com/BioGeMT/agentomics-ml/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/BioGeMT/agentomics-ml/actions/workflows/tests.yml)
-[![Desktop app](https://github.com/BioGeMT/agentomics-ml/actions/workflows/desktop.yml/badge.svg)](https://github.com/BioGeMT/agentomics-ml/actions/workflows/desktop.yml)
-[![Documentation](https://github.com/BioGeMT/agentomics-ml/actions/workflows/docs.yml/badge.svg?branch=main)](https://biogemt.github.io/agentomics-ml/)
-[![PyPI version](https://img.shields.io/pypi/v/agentomics)](https://pypi.org/project/agentomics/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
 Agentomics autonomously develops supervised machine learning models for biomedical datasets. Give it a dataset and an optional description of the task; it experiments with models and training strategies, then produces a trained model, inference code, and reports of the results.
 
 Use the **desktop app** to start a run and follow its progress, or use the **command-line interface** for terminal-based workflows.
 
-[Documentation](https://biogemt.github.io/agentomics-ml/) · [Paper](https://doi.org/10.1093/bioinformatics/btag250) · [Releases](https://github.com/BioGeMT/agentomics-ml/releases) · [Report an issue](https://github.com/BioGeMT/agentomics-ml/issues)
+[Documentation](https://biogemt.github.io/agentomics-ml/) · [Paper](https://doi.org/10.1093/bioinformatics/btag250) · [Releases](https://github.com/BioGeMT/agentomics-ml/releases) · [PyPI](https://pypi.org/project/agentomics/) · [Report an issue](https://github.com/BioGeMT/agentomics-ml/issues)
 
 ## Download the Desktop App
 
-[![Download for Windows x64](https://img.shields.io/badge/Windows-x64-0078D4?style=for-the-badge)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-windows-x64.exe)
-[![Download for macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-mac-arm64.dmg)
-[![Download Linux AppImage x64](https://img.shields.io/badge/Linux-AppImage_x64-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-x86_64.AppImage)
-[![Download Linux deb amd64](https://img.shields.io/badge/Linux-deb_amd64-A81D33?style=for-the-badge&logo=debian&logoColor=white)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-amd64.deb)
+| Operating system | Architecture | Download |
+| --- | --- | --- |
+| Windows | x64 | [.exe](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-windows-x64.exe) |
+| macOS | Apple silicon (ARM64) | [.dmg](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-mac-arm64.dmg) |
+| Linux | x64 (amd64) | [AppImage](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-x86_64.AppImage) · [.deb](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-amd64.deb) |
 
 The desktop app bundles the command-line interface, so a separate Python installation is not needed. [Docker](https://docs.docker.com/get-docker/) must be installed and running. On Windows, use Docker Desktop with Linux containers.
 
