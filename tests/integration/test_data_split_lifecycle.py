@@ -537,3 +537,74 @@ def test_reused_split_keeps_version_and_latest_successful_strategy(
     assert output.splitting_strategy == "existing strategy"
     assert not output.split_changed
     assert [path.name for path in config.splits_dir.iterdir()] == ["split_0"]
+    assert "split_changed" not in DataSplitOutput.model_json_schema()["properties"]
+
+
+def test_by_sample_generation_split_rejects_underpopulated_mini_train_and_materializes_after_retry(
+    config_factory: Callable[..., Config],
+    tmp_path: Path,
+):
+    source_dir = tmp_path / "datasets" / "unconditional_vectors"
+    input_dir = source_dir / "train" / "input"
+    input_dir.mkdir(parents=True)
+    write_manifest(input_dir / "requests.jsonl", [GenerationRequest(id="u", output_count=2)])
+    write_manifest(
+        source_dir / "train" / "references.jsonl",
+        [ManifestRecord(id=f"s{i}", request_id="u", value=[float(i), float(i) * 0.5]) for i in range(6)],
+    )
+    (source_dir / "metadata.json").write_text(
+        json.dumps({
+            "task_type": "generation",
+            "task_metadata": {
+                "scorer": "distribution",
+                "split_mode": "by_sample",
+                "output_count": 2,
+                "distribution_scale": 1.0,
+            },
+        }),
+        encoding="utf-8",
+    )
+    prepared_dir = tmp_path / "prepared" / source_dir.name
+    metadata = prepare_dataset(source_dir=source_dir, destination_dir=prepared_dir)
+    config = config_factory(
+        dataset=prepared_dir.name,
+        datasets_dir=str(prepared_dir.parent),
+        task_type=metadata["task_type"],
+        task_metadata=metadata["task_metadata"],
+        input_structure=metadata["input_structure"],
+        val_metric="MMD",
+    )
+    initialize_run(config, metadata)
+    prepare_iteration_workspace(config, iteration=0)
+    step_dir = config.current_step_dir
+
+    def write_selections(selections: dict[str, list[str]]) -> None:
+        for split_name, sample_ids in selections.items():
+            (step_dir / split_name).mkdir(exist_ok=True)
+            (step_dir / split_name / "sample_ids.json").write_text(json.dumps(sample_ids), encoding="utf-8")
+
+    # First attempt puts only 1 reference in mini_train (invalid for distribution scorer -> ModelRetry).
+    def first_attempt() -> None:
+        write_selections({"train": ["s0", "s1", "s2", "s3"], "validation": ["s4", "s5"], "mini_train": ["s0"]})
+
+    def second_attempt() -> None:
+        write_selections({"train": ["s0", "s1", "s2", "s3"], "validation": ["s4", "s5"], "mini_train": ["s0", "s1"]})
+
+    output = _run_split_step(
+        config,
+        model=_create_model_writing_files_then_calling_output_tool(
+            [first_attempt, second_attempt],
+            _split_output(train_and_validation_dir=step_dir, mini_train_dir=step_dir),
+        ),
+    )
+
+    split_dir = config.splits_dir / "split_0"
+    assert output.split_changed
+    train_split = read_generation_split(split_dir / "train")
+    val_split = read_generation_split(split_dir / "validation")
+    mini_split = read_generation_split(split_dir / "mini_train")
+    assert set(train_split.requests) == {"u"}
+    assert set(val_split.requests) == {"u"}
+    assert set(train_split.references) == {"s0", "s1", "s2", "s3"}
+    assert set(val_split.references) == {"s4", "s5"}
+    assert set(mini_split.references) == {"s0", "s1"}

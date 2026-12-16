@@ -37,6 +37,15 @@ from agentomics.datasets.generation_split import (
 from agentomics.runtime.filesystem import get_file_hash, remove_path
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
+from agentomics.utils.ml_tasks.generation_distribution import (
+    DISTRIBUTION_METRICS,
+    distribution_output_description,
+    distribution_task_knowledge,
+    prepare_distribution_metadata,
+    score_distribution,
+    validate_distribution_predictions,
+    validate_distribution_split,
+)
 
 
 _OUTPUT_FORMAT_INSTRUCTIONS = {
@@ -64,6 +73,12 @@ class GenerationScorer:
     score: Callable[[GenerationSplit, dict[str, ManifestRecord], dict], dict[str, float]]
     validate_split: Callable[[GenerationSplit, dict], None]
     supports_file_predictions: bool = True
+    prepare_metadata: Callable[[dict[str, GenerationSplit], dict, bool], dict] | None = None
+    validate_predictions: Callable[
+        [dict[str, GenerationRequest], dict[str, ManifestRecord], Path, dict], None
+    ] | None = None
+    task_knowledge: Callable[[dict], str] | None = None
+    output_description: Callable[[dict], str] | None = None
 
 
 def _validate_exact_match_split(split: GenerationSplit, task_metadata: dict) -> None:
@@ -116,6 +131,12 @@ def _score_exact_match(
     return {"EXACT_MATCH": _exact_match(split, predictions)}
 
 
+def _prepare_distribution_metadata_adapter(
+    splits: dict[str, GenerationSplit], task_metadata: dict, fit: bool,
+) -> dict:
+    return prepare_distribution_metadata(splits, task_metadata, fit=fit)
+
+
 GENERATION_SCORERS: dict[str, GenerationScorer] = {
     "exact_match": GenerationScorer(
         default_metric="EXACT_MATCH",
@@ -123,6 +144,17 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
         score=_score_exact_match,
         validate_split=_validate_exact_match_split,
         supports_file_predictions=False,
+    ),
+    "distribution": GenerationScorer(
+        default_metric="MMD",
+        metrics=DISTRIBUTION_METRICS,
+        score=score_distribution,
+        validate_split=validate_distribution_split,
+        supports_file_predictions=True,
+        prepare_metadata=_prepare_distribution_metadata_adapter,
+        validate_predictions=validate_distribution_predictions,
+        task_knowledge=distribution_task_knowledge,
+        output_description=distribution_output_description,
     ),
 }
 
@@ -229,6 +261,11 @@ class GenerationTask(MLTask):
                 raise ValueError(f"sample {record.id!r} must have an inline value")
             if output_format == "file" and record.path is None:
                 raise ValueError(f"sample {record.id!r} must have a file path")
+        scorer_name = task_metadata.get("scorer")
+        if isinstance(scorer_name, str) and scorer_name in GENERATION_SCORERS:
+            validator = GENERATION_SCORERS[scorer_name].validate_predictions
+            if validator is not None:
+                validator(requests, predictions, predictions_path.parent, task_metadata)
         return predictions
 
     def prepare_splits(
@@ -237,8 +274,12 @@ class GenerationTask(MLTask):
     ) -> tuple[dict[str, int], dict]:
         task_metadata = self._prepare_metadata(task_metadata)
         split_mode = parse_split_mode(task_metadata)
-        splits = {name: self._validate_split(path, task_metadata) for name, path in source_splits.items()}
+        scorer = self._get_scorer(task_metadata)
+        splits = {name: read_generation_split(path) for name, path in source_splits.items()}
+        if scorer.prepare_metadata is not None:
+            task_metadata = scorer.prepare_metadata(splits, task_metadata, fit)
         for split in splits.values():
+            scorer.validate_split(split, task_metadata)
             validate_input_structure(split.directory / INPUT_DIR_NAME, input_structure)
         if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
             self._validate_train_validation_overlap(splits[TRAIN_SPLIT], splits[VALIDATION_SPLIT], split_mode)
@@ -374,6 +415,14 @@ class GenerationTask(MLTask):
         input_dir = split_dir / INPUT_DIR_NAME
         return len(read_generation_requests(input_dir)) if (input_dir / REQUESTS_FILE_NAME).is_file() else None
 
+    def get_task_knowledge(self, metadata: dict) -> str:
+        scorer_name = metadata.get("scorer")
+        if isinstance(scorer_name, str) and scorer_name in GENERATION_SCORERS:
+            knowledge_fn = GENERATION_SCORERS[scorer_name].task_knowledge
+            if knowledge_fn is not None:
+                return knowledge_fn(metadata)
+        return ""
+
     def validate_and_read_split_ids(
         self, split_dirs: dict[str, Path], agent_written: set[Path],
         *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
@@ -462,11 +511,18 @@ class GenerationTask(MLTask):
         payload_instructions = _OUTPUT_FORMAT_INSTRUCTIONS[output_format]
         if output_format != "inline":
             payload_instructions += " Write payload files into the manifest directory or one of its subdirectories."
+        scorer_instructions = ""
+        scorer_name = metadata.get("scorer")
+        if isinstance(scorer_name, str) and scorer_name in GENERATION_SCORERS:
+            desc_fn = GENERATION_SCORERS[scorer_name].output_description
+            if desc_fn is not None:
+                scorer_instructions = " " + desc_fn(metadata)
         return (
             "Write a JSON Lines manifest, with an explicit unique string id and request_id on every output. "
             f"Read request IDs from {INPUT_DIR_NAME}/{REQUESTS_FILE_NAME} and honor each request's output_count, "
             f"using {metadata['output_count']} as the default. "
             + payload_instructions
+            + scorer_instructions
             + (f" Follow these output constraints: {constraints}." if constraints else "")
         )
 

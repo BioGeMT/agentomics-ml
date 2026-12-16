@@ -254,7 +254,18 @@ For inline text outputs, `metadata.json` can select the `exact_match` scorer as 
 ```
 
 - `scorer` selects how predictions are scored. `exact_match` scores a request
-  as the fraction of its outputs that equal one of its references.
+  as the fraction of its outputs that equal one of its references. `distribution`
+  evaluates generated 1D numeric vectors (inline JSON arrays or `.npy` files)
+  against the reference distribution per request and macro-averages across
+  requests; it requires at least 2 references and `output_count >= 2` per request.
+- `split_mode` (optional, defaults to `by_request`) selects the split unit.
+  Use `by_request` to hold out entire requests across train and validation, or
+  `by_sample` to partition reference samples across train and validation while
+  sharing requests with identical inputs and conditions.
+- `distribution_scale` (for `distribution` scorer) sets the positive RBF kernel
+  bandwidth scale for `MMD`. When a `validation/` split is provided, Agentomics
+  calibrates it automatically from within-request distances in `train/` if omitted;
+  when no `validation/` split is provided, set it explicitly.
 - `output_format` (optional, defaults to `inline`) controls how predictions
   store their payloads. Use `inline` for JSON values, `file` for paths, or
   `either` to allow both forms. The selected scorer must support the format.

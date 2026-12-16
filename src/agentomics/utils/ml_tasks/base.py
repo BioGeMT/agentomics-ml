@@ -174,7 +174,8 @@ class MLTask(ABC):
         `split_dir` contains `input/` and the task's `reference_filename`.
         `predictions_path` is the file the inference script wrote for `input/`.
         `task_metadata` is the prepared dataset's `task_metadata`.
-        Return metric values keyed by the names in `metrics()`.
+        Return metric values keyed by the names in `metrics()`, plus any
+        task-defined diagnostic metrics.
         Raise `ValueError` if the predictions do not match the task's format.
         """
         raise NotImplementedError

@@ -208,6 +208,50 @@ ignored, and `true` does not equal `1`.
 
 ---
 
+### Maximum Mean Discrepancy (MMD)
+
+Unbiased multi-bandwidth Gaussian RBF MMD² (`sigma in {s/2, s, 2s}` for fixed
+scale `s`), macro-averaged across requests. Negative finite values are retained.
+
+| Property | Value |
+|----------|-------|
+| Range | -∞ to ∞ (unbiased, centered near 0 when distributions match) |
+| Best | Lower |
+| Use case | Default metric for the `distribution` scorer |
+
+---
+
+### Energy Distance (ENERGY_DISTANCE)
+
+Unbiased Euclidean energy distance between generated and reference vectors,
+macro-averaged across requests. Negative finite values are retained.
+
+| Property | Value |
+|----------|-------|
+| Range | -∞ to ∞ |
+| Best | Lower |
+| Use case | Scale-sensitive numeric vector generation without kernel bandwidths |
+
+---
+
+### Sliced Wasserstein Distance (SLICED_WASSERSTEIN)
+
+Mean 1D Wasserstein-1 distance across 128 deterministic random unit projections,
+macro-averaged across requests.
+
+| Property | Value |
+|----------|-------|
+| Range | 0 to ∞ |
+| Best | Lower |
+| Use case | Geometric transport discrepancy for numeric vector generation |
+
+When using the `distribution` scorer, Agentomics also logs `UNIQUENESS`,
+`DENSITY`, `COVERAGE` (when every request has at least 6 references), and
+`C2ST_BALANCED_ACCURACY` (when every request has at least 5 reference and 5
+generated samples) as diagnostic metrics alongside the primary metric.
+
+---
+
 ## Choosing a Metric
 
 ### Classification
@@ -263,3 +307,6 @@ agentomics-run --list-metrics
 | PEARSON | Pearson Correlation |
 | SPEARMAN | Spearman Correlation |
 | EXACT_MATCH | Exact Match |
+| MMD | Maximum Mean Discrepancy (unbiased multi-bandwidth RBF MMD²) |
+| ENERGY_DISTANCE | Energy Distance |
+| SLICED_WASSERSTEIN | Sliced Wasserstein Distance |
