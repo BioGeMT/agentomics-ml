@@ -22,6 +22,8 @@ Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agent
 
 [Docker](https://docs.docker.com/get-docker/) must be installed and running.
 
+https://github.com/user-attachments/assets/a067825f-fd9d-4462-8631-2f9edfd16bd1
+
 ## How It Works
 
 <p align="center">
