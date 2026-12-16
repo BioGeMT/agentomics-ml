@@ -129,7 +129,9 @@ class MLTask(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
+    def split_artifact_instructions(
+        self, train_split_path: Path, *, mini_train_only: bool, task_metadata: dict,
+    ) -> str:
         """Describe what the split agent must write for each new split."""
         raise NotImplementedError
 
@@ -346,7 +348,9 @@ class TabularMLTask(MLTask):
             "The input/ interface stays fixed."
         )
 
-    def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
+    def split_artifact_instructions(
+        self, train_split_path: Path, *, mini_train_only: bool, task_metadata: dict,
+    ) -> str:
         labels = self.reference_filename
         source_input = train_split_path / "input"
         if mini_train_only:

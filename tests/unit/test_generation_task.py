@@ -226,6 +226,36 @@ def test_exact_match_references_must_follow_output_schema(tmp_path):
         check_dataset(tmp_path)
 
 
+def test_by_sample_split_allows_shared_requests_with_disjoint_references(tmp_path):
+    for split, ref_id, val in (("train", "r1", "a"), ("validation", "r2", "b")):
+        write_jsonl(tmp_path / f"{split}/input/requests.jsonl", [{"id": "u", "condition": {"value": "cat"}}])
+        write_jsonl(tmp_path / f"{split}/references.jsonl", [{"id": ref_id, "request_id": "u", "value": val}])
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"task_type": TASK.name, "task_metadata": {**METADATA, "split_mode": "by_sample"}}),
+        encoding="utf-8",
+    )
+    prepared = check_dataset(tmp_path)
+    assert prepared["splits"]["train_rows"] == 1
+    assert prepared["splits"]["validation_rows"] == 1
+
+
+def test_by_sample_split_rejects_overlapping_references_or_mismatched_shared_requests(tmp_path):
+    for split in ("train", "validation"):
+        write_jsonl(tmp_path / f"{split}/input/requests.jsonl", [{"id": "u", "condition": {"value": "cat"}}])
+        write_jsonl(tmp_path / f"{split}/references.jsonl", [{"id": "dup", "request_id": "u", "value": "a"}])
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"task_type": TASK.name, "task_metadata": {**METADATA, "split_mode": "by_sample"}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="overlapping sample IDs"):
+        check_dataset(tmp_path)
+
+    write_jsonl(tmp_path / "validation/references.jsonl", [{"id": "r2", "request_id": "u", "value": "b"}])
+    write_jsonl(tmp_path / "validation/input/requests.jsonl", [{"id": "u", "condition": {"value": "dog"}}])
+    with pytest.raises(ValueError, match="different input or condition"):
+        check_dataset(tmp_path)
+
+
 def test_duplicate_generation_metric_names_are_rejected():
     dup = GenerationScorer("EXACT_MATCH", {"EXACT_MATCH": Metric(None, False, True)}, lambda *_: {}, lambda *_: None)
     with patch.dict(GENERATION_SCORERS, {"duplicate": dup}):

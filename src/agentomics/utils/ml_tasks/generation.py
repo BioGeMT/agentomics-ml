@@ -13,6 +13,7 @@ from agentomics.datasets.generation_manifest import (
     REQUESTS_FILE_NAME,
     GenerationRequest,
     ManifestRecord,
+    Payload,
     output_count,
     read_manifest,
     validate_output_counts,
@@ -21,14 +22,19 @@ from agentomics.datasets.generation_manifest import (
 from agentomics.datasets.generation_output_schema import validate_output_requirements, validate_output_values
 from agentomics.datasets.generation_split import (
     GenerationSplit,
+    SplitMode,
+    parse_split_mode,
     read_generation_references,
     read_generation_requests,
     read_generation_split,
     read_request_selection,
+    read_sample_selection,
     replace_with_generation_splits,
     request_selection_instructions,
+    sample_selection_instructions,
+    select_generation_subset,
 )
-from agentomics.runtime.filesystem import remove_path
+from agentomics.runtime.filesystem import get_file_hash, remove_path
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
@@ -78,6 +84,16 @@ def _json_equal(left: object, right: object) -> bool:
     if isinstance(left, list) and isinstance(right, list):
         return len(left) == len(right) and all(_json_equal(a, b) for a, b in zip(left, right))
     return left == right
+
+
+def _payloads_equal(left: Payload | None, left_dir: Path, right: Payload | None, right_dir: Path) -> bool:
+    if left is None or right is None:
+        return left is right
+    if left.path is None and right.path is None:
+        return _json_equal(left.value, right.value)
+    if left.path is not None and right.path is not None:
+        return get_file_hash(left_dir / left.path) == get_file_hash(right_dir / right.path)
+    return False
 
 
 def _exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord]) -> float:
@@ -192,6 +208,7 @@ class GenerationTask(MLTask):
         output_format = _output_format(task_metadata)
         if output_format != "inline" and not scorer.supports_file_predictions:
             raise ValueError(f"{task_metadata['scorer']} requires inline output_format")
+        parse_split_mode(task_metadata)
         validate_output_requirements(task_metadata)
         return {**task_metadata, "output_count": output_count(task_metadata.get("output_count", 1))}
 
@@ -219,18 +236,52 @@ class GenerationTask(MLTask):
         *, input_structure: list[str], fit: bool, options: dict, copy_input: bool = False,
     ) -> tuple[dict[str, int], dict]:
         task_metadata = self._prepare_metadata(task_metadata)
+        split_mode = parse_split_mode(task_metadata)
         splits = {name: self._validate_split(path, task_metadata) for name, path in source_splits.items()}
         for split in splits.values():
             validate_input_structure(split.directory / INPUT_DIR_NAME, input_structure)
         if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
-            overlaps = splits[TRAIN_SPLIT].requests.keys() & splits[VALIDATION_SPLIT].requests.keys()
-            if overlaps:
-                raise ValueError(f"Train and validation requests have overlapping IDs: {sorted(overlaps)[:10]}")
+            self._validate_train_validation_overlap(splits[TRAIN_SPLIT], splits[VALIDATION_SPLIT], split_mode)
         destination_dir.mkdir(parents=True, exist_ok=True)
         replace_with_generation_splits(
-            {destination_dir / name: (split, set(split.requests)) for name, split in splits.items()}, destination_dir,
+            {destination_dir / name: (split, set(split.requests)) for name, split in splits.items()},
+            destination_dir,
+            split_mode=SplitMode.BY_REQUEST,
         )
-        return {f"{name}_rows": len(split.requests) for name, split in splits.items()}, task_metadata
+        counts = {
+            f"{name}_rows": len(split.references) if split_mode is SplitMode.BY_SAMPLE else len(split.requests)
+            for name, split in splits.items()
+        }
+        return counts, task_metadata
+
+    @staticmethod
+    def _validate_train_validation_overlap(
+        train_split: GenerationSplit, validation_split: GenerationSplit, split_mode: SplitMode,
+    ) -> None:
+        if split_mode is SplitMode.BY_REQUEST:
+            overlaps = train_split.requests.keys() & validation_split.requests.keys()
+            if overlaps:
+                raise ValueError(f"Train and validation requests have overlapping IDs: {sorted(overlaps)[:10]}")
+            return
+
+        ref_overlaps = train_split.references.keys() & validation_split.references.keys()
+        if ref_overlaps:
+            raise ValueError(
+                f"Train and validation references have overlapping sample IDs: {sorted(ref_overlaps)[:10]}"
+            )
+        shared_requests = train_split.requests.keys() & validation_split.requests.keys()
+        train_input_dir = train_split.directory / INPUT_DIR_NAME
+        val_input_dir = validation_split.directory / INPUT_DIR_NAME
+        for request_id in sorted(shared_requests):
+            train_req = train_split.requests[request_id]
+            val_req = validation_split.requests[request_id]
+            if (
+                not _payloads_equal(train_req.input, train_input_dir, val_req.input, val_input_dir)
+                or not _payloads_equal(train_req.condition, train_input_dir, val_req.condition, val_input_dir)
+            ):
+                raise ValueError(
+                    f"Shared request {request_id!r} has different input or condition between train and validation"
+                )
 
     def prepare_inference_split(
         self, input_path: Path, staging_dir: Path, task_metadata: dict, *, label_column: str | None,
@@ -327,23 +378,47 @@ class GenerationTask(MLTask):
         self, split_dirs: dict[str, Path], agent_written: set[Path],
         *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> dict[str, set[str]]:
-        split_ids = {
-            name: read_request_selection(path, step_dir) if path in agent_written
-            else set(self._validate_split(path, task_metadata).requests)
-            for name, path in split_dirs.items()
-        }
+        split_mode = parse_split_mode(task_metadata)
+        scorer = self._get_scorer(task_metadata)
+        source = self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata) if agent_written else None
+        split_ids: dict[str, set[str]] = {}
+        for name, path in split_dirs.items():
+            if path in agent_written:
+                assert source is not None
+                selected = (
+                    read_sample_selection(path, step_dir)
+                    if split_mode is SplitMode.BY_SAMPLE
+                    else read_request_selection(path, step_dir)
+                )
+                subset = select_generation_subset(source, selected, split_mode=split_mode)
+                scorer.validate_split(subset, task_metadata)
+                split_ids[name] = selected
+            else:
+                existing = self._validate_split(path, task_metadata)
+                split_ids[name] = set(existing.references if split_mode is SplitMode.BY_SAMPLE else existing.requests)
+
         if split_dirs[TRAIN_SPLIT] in agent_written:
-            all_ids = set(self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata).requests)
-            if split_ids[TRAIN_SPLIT] | split_ids[VALIDATION_SPLIT] != all_ids:
-                raise ValueError("Train and validation selections must partition the original requests")
+            assert source is not None
+            if split_mode is SplitMode.BY_SAMPLE:
+                all_ids = set(source.references)
+                if split_ids[TRAIN_SPLIT] | split_ids[VALIDATION_SPLIT] != all_ids:
+                    raise ValueError("Train and validation selections must partition the original reference samples")
+            else:
+                all_ids = set(source.requests)
+                if split_ids[TRAIN_SPLIT] | split_ids[VALIDATION_SPLIT] != all_ids:
+                    raise ValueError("Train and validation selections must partition the original requests")
         return split_ids
 
     def write_agent_splits(
         self, agent_written: set[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> None:
+        split_mode = parse_split_mode(task_metadata)
         source = self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata)
+        read_selection = read_sample_selection if split_mode is SplitMode.BY_SAMPLE else read_request_selection
         replace_with_generation_splits(
-            {path: (source, read_request_selection(path, step_dir)) for path in agent_written}, step_dir,
+            {path: (source, read_selection(path, step_dir)) for path in agent_written},
+            step_dir,
+            split_mode=split_mode,
         )
 
     def split_layout_description(self) -> str:
@@ -356,7 +431,19 @@ class GenerationTask(MLTask):
             "and store value or path directly. Reference files must stay outside input/."
         )
 
-    def split_artifact_instructions(self, train_split_path: Path, *, mini_train_only: bool) -> str:
+    def split_artifact_instructions(
+        self, train_split_path: Path, *, mini_train_only: bool, task_metadata: dict,
+    ) -> str:
+        split_mode = parse_split_mode(task_metadata)
+        if split_mode is SplitMode.BY_SAMPLE:
+            instructions = sample_selection_instructions(train_split_path)
+            if mini_train_only:
+                return instructions
+            return (
+                f"{instructions}\n"
+                "Partition the original reference sample IDs into disjoint train and validation sets. "
+                "Select mini_train reference sample IDs from the new train split."
+            )
         instructions = request_selection_instructions(train_split_path)
         if mini_train_only:
             return instructions

@@ -1,6 +1,12 @@
 import pytest
 
-from agentomics.datasets.generation_split import read_generation_split, read_request_selection, write_generation_split
+from agentomics.datasets.generation_split import (
+    SplitMode,
+    read_generation_split,
+    read_request_selection,
+    read_sample_selection,
+    write_generation_split,
+)
 from tests.helpers import write_jsonl
 
 
@@ -69,3 +75,28 @@ def test_reference_payload_must_stay_outside_input(tmp_path):
 
     with pytest.raises(ValueError, match="reference payloads must stay outside input/"):
         read_generation_split(tmp_path)
+
+
+def test_by_sample_split_selects_reference_samples_and_derives_requests(tmp_path):
+    source = tmp_path / "train"
+    write_jsonl(source / "input/requests.jsonl", [
+        {"id": "cat", "condition": {"value": "cat"}, "output_count": 2},
+        {"id": "dog", "condition": {"value": "dog"}, "output_count": 2},
+    ])
+    write_jsonl(source / "references.jsonl", [
+        {"id": "c1", "request_id": "cat", "value": [0.0, 1.0]},
+        {"id": "c2", "request_id": "cat", "value": [0.1, 0.9]},
+        {"id": "d1", "request_id": "dog", "value": [5.0, 5.0]},
+        {"id": "d2", "request_id": "dog", "value": [5.1, 4.9]},
+    ])
+
+    selection_dir = tmp_path / "validation"
+    selection_dir.mkdir()
+    (selection_dir / "sample_ids.json").write_text('["c1", "c2"]', encoding="utf-8")
+    selected = read_sample_selection(selection_dir, tmp_path)
+    assert selected == {"c1", "c2"}
+
+    write_generation_split(read_generation_split(source), selected, tmp_path / "out", split_mode=SplitMode.BY_SAMPLE)
+    subset = read_generation_split(tmp_path / "out")
+    assert list(subset.requests) == ["cat"]
+    assert list(subset.references) == ["c1", "c2"]

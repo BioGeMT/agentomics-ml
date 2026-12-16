@@ -46,9 +46,25 @@ def test_split_prompt_includes_the_task_split_instructions(config_factory, task_
     ):
         prompt = step.step_prompt()
 
-    artifacts = task.split_artifact_instructions(config.dataset_dir / "train", mini_train_only=mini_train_only)
+    artifacts = task.split_artifact_instructions(
+        config.dataset_dir / "train", mini_train_only=mini_train_only, task_metadata=config.task_metadata,
+    )
     validation_instructions, mini_train_instructions = task.split_instructions()
     assert prompt.count("\n            ".join(artifacts.splitlines())) == 1
     assert mini_train_instructions in prompt
     if validation_instructions:
         assert (validation_instructions in prompt) is not mini_train_only
+
+
+@pytest.mark.parametrize("mini_train_only", [False, True])
+def test_generation_split_prompt_switches_to_sample_ids_in_by_sample_mode(config_factory, mini_train_only):
+    config = config_factory(
+        task_type="generation",
+        task_metadata={"scorer": "distribution", "split_mode": "by_sample", "output_count": 4, "distribution_scale": 1.0},
+    )
+    task = get_task("generation")
+    artifacts = task.split_artifact_instructions(
+        config.dataset_dir / "train", mini_train_only=mini_train_only, task_metadata=config.task_metadata,
+    )
+    assert "sample_ids.json" in artifacts
+    assert "request_ids.json" not in artifacts

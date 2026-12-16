@@ -199,7 +199,9 @@ class DataSplitStep(AgentomicsAgenticStep):
             f"Additional mini-train instructions: {mini_train_size_instructions}"
             if mini_train_size_instructions else ""
         )
-        artifact_instructions = task.split_artifact_instructions(train_split_path, mini_train_only=mini_train_only)
+        artifact_instructions = task.split_artifact_instructions(
+            train_split_path, mini_train_only=mini_train_only, task_metadata=self.config.task_metadata,
+        )
         artifact_instructions = "\n            ".join(artifact_instructions.splitlines())
 
         if mini_train_only:
