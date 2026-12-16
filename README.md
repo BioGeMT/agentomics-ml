@@ -6,7 +6,7 @@
 [![Docker](https://img.shields.io/docker/v/biogemt/agentomics?sort=semver&label=Docker&logo=docker&logoColor=white&color=2f5bd3&labelColor=1c1f24)](https://hub.docker.com/r/biogemt/agentomics)
 [![License: MIT](https://img.shields.io/badge/License-MIT-555555?labelColor=1c1f24)](LICENSE)
 
-Agentomics is an autonomous agent for developing supervised machine learning models. Given a dataset and an optional task description, it explores the data, iterates on representations and model architectures, and outputs a trained model, including training and inference scripts. Final PDF report shows achieved metrics and what happened during the run.
+Agentomics is an autonomous agent for developing supervised machine learning models. Given a dataset and an optional task description, it explores the data, iterates on representations and model architectures, and outputs a trained model, including training and inference scripts. The final PDF report shows achieved metrics and what happened during the run.
 
 Project site: [agentomicsml.com](https://agentomicsml.com/)<br>
 Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agentomics-ml/)
@@ -15,10 +15,10 @@ Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agent
 
 ## Desktop App
 
-[![Download for macOS (.dmg)](https://img.shields.io/badge/macOS-.dmg-3f4752?style=for-the-badge&logo=apple&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-mac-arm64.dmg) Apple Silicon<br>
-[![Download for Windows (.exe)](https://img.shields.io/badge/Windows-.exe-2e7d50?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoNy40djcuNEgwem04LjYgMEgxNnY3LjRIOC42ek0wIDguNmg3LjRWMTZIMHptOC42IDBIMTZWMTZIOC42eiIvPjwvc3ZnPg%3D%3D&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-windows-x64.exe) x64<br>
-[![Download for Linux (AppImage)](https://img.shields.io/badge/Linux-AppImage-C8641E?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-x86_64.AppImage) x64<br>
-[![Download for Linux (.deb)](https://img.shields.io/badge/Linux-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-amd64.deb) amd64
+[![Download for macOS (.dmg)](https://img.shields.io/badge/macOS-.dmg-3f4752?style=for-the-badge&logo=apple&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-mac-arm64.dmg)
+[![Download for Windows (.exe)](https://img.shields.io/badge/Windows-.exe-2e7d50?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoNy40djcuNEgwem04LjYgMEgxNnY3LjRIOC42ek0wIDguNmg3LjRWMTZIMHptOC42IDBIMTZWMTZIOC42eiIvPjwvc3ZnPg%3D%3D&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-windows-x64.exe)
+[![Download for Linux (AppImage)](https://img.shields.io/badge/Linux-AppImage-C8641E?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-x86_64.AppImage)
+[![Download for Linux (.deb)](https://img.shields.io/badge/Linux-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white&labelColor=1c1f24)](https://github.com/BioGeMT/agentomics-ml/releases/latest/download/Agentomics-linux-amd64.deb)
 
 [Docker](https://docs.docker.com/get-docker/) must be installed and running.
 
@@ -28,7 +28,7 @@ Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agent
   <img src="https://raw.githubusercontent.com/BioGeMT/agentomics-ml/main/docs/assets/agentomics-overview.png" alt="Overview of the Agentomics model development workflow" width="45%">
 </p>
 
-1. Provide a training split (tabular data, images, sequences, ...), optional validation and test splits, and an optional task description or [supplementary materials](https://biogemt.github.io/agentomics-ml/user-guide/datasets/#supplementary-optional) such as dataset papers, helper scripts, or foundation-models.
+1. Provide a training split (tabular data, images, sequences, ...), optional validation and test splits, and an optional task description or [supplementary materials](https://biogemt.github.io/agentomics-ml/user-guide/datasets/#supplementary-optional) such as dataset papers, helper scripts, or foundation models.
 2. Agentomics runs inside a Docker container with read-only dataset mounts. No input is needed from your side.
 3. Each run outputs the best trained model, training and inference scripts, the conda environment, and reports. When a test split is provided, it stays hidden from the agent during development and is evaluated in a separate container afterwards.
 
@@ -82,7 +82,6 @@ outputs/<agent_id>/
 ## Contributing
 
 Agentomics is in active development. Report bugs or suggest features in [GitHub Issues](https://github.com/BioGeMT/agentomics-ml/issues), read [CONTRIBUTING.md](CONTRIBUTING.md) to contribute, or [email us](mailto:martinekvlastimil95@gmail.com).
-
 
 ## Citation
 
