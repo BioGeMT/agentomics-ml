@@ -10,7 +10,6 @@ from pathlib import Path
 from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.runtime.conda_utils import restore_iteration_environment
 from agentomics.runtime.filesystem import (
-    remove_path,
     resolve_inference_paths,
     resolve_iteration_root,
     restore_host_ownership,
@@ -27,11 +26,9 @@ from agentomics.utils.ml_tasks import get_task
 def _run_single_inference(arguments: Namespace) -> None:
     config = load_config_from_run_dir_and_reroot(arguments.agent_dir / Config.RUN_DIRNAME)
     task = get_task(config.task_type)
-    if arguments.output.is_dir():
-        raise IsADirectoryError(arguments.output)
     # A stale output would pass the checks below when the script writes nothing.
+    task.cleanup_prediction_output(arguments.output)
     for stale_path in (
-        arguments.output,
         arguments.output.with_suffix(".metrics.json"),
         task.saved_reference_path(arguments.output),
     ):
@@ -81,6 +78,9 @@ def _run_single_inference(arguments: Namespace) -> None:
             task.validate_predictions(input_split, staged_output, config.task_metadata)
         print("Inference done")
         restore_host_ownership(arguments.output)
+        artifacts_path = task.prediction_artifacts_path(arguments.output)
+        if artifacts_path is not None and artifacts_path.exists():
+            restore_host_ownership(artifacts_path)
 
 def _run_all_iterations(arguments: Namespace) -> None:
     run_directory = arguments.agent_dir / Config.RUN_DIRNAME
@@ -96,20 +96,27 @@ def _run_all_iterations(arguments: Namespace) -> None:
     print(f"Evaluating {len(iteration_directories)} archived iteration(s) on {arguments.input_path}")
     config = load_config_from_run_dir_and_reroot(run_directory)
     task = get_task(config.task_type)
+    iteration_outputs = [
+        (iteration_directory, iteration_output_path(arguments.output, iteration_directory, task.prediction_filename))
+        for iteration_directory in iteration_directories
+    ]
+    for _, output_path in iteration_outputs:
+        task.cleanup_prediction_output(output_path)
+
     successful_iterations = 0
     failed_iterations = 0
-    for iteration_directory in iteration_directories:
+    for iteration_directory, output_path in iteration_outputs:
         iteration_name = iteration_directory.name
         print(f"=== {iteration_name} ===")
         iteration_arguments = Namespace(**vars(arguments))
         iteration_arguments.iteration_dir = Path(Config.RUN_DIRNAME) / iteration_name
-        iteration_arguments.output = iteration_output_path(arguments.output, iteration_directory, task.prediction_filename)
+        iteration_arguments.output = output_path
         try:
             _run_single_inference(iteration_arguments)
             successful_iterations += 1
         except Exception as error:
-            if iteration_arguments.output.is_file():
-                remove_path(iteration_arguments.output)
+            if iteration_arguments.output.exists() or iteration_arguments.output.is_symlink():
+                task.cleanup_prediction_output(iteration_arguments.output)
             failed_iterations += 1
             print(f"Warning: Inference failed for {iteration_name}; continuing: {error}", file=sys.stderr)
     print(

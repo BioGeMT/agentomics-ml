@@ -1,6 +1,7 @@
 """Read Agentomics request, reference, and prediction manifests."""
 
 import json
+import math
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -75,6 +76,22 @@ def _reject_constant(value: str) -> None:
     raise ValueError(f"invalid JSON constant {value}")
 
 
+def _parse_finite_float(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError(f"non-finite float {raw}")
+    return value
+
+
+def _parse_unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 def _check_fields(raw: dict, fields: set[str]) -> None:
     if not isinstance(raw, dict):
         raise ValueError("expected a JSON object")
@@ -102,11 +119,8 @@ def _parse_request(raw: dict, manifest: Path) -> GenerationRequest:
     )
 
 
-def _parse_record(raw: dict, manifest: Path, allow_file_payloads: bool) -> ManifestRecord:
-    fields = {"id", "request_id", "value"}
-    if allow_file_payloads:
-        fields.add("path")
-    _check_fields(raw, fields)
+def _parse_record(raw: dict, manifest: Path) -> ManifestRecord:
+    _check_fields(raw, {"id", "request_id", "value", "path"})
     payload = _parse_payload({key: raw[key] for key in ("value", "path") if key in raw}, manifest)
     return ManifestRecord(
         id=_required_string(raw, "id"),
@@ -124,7 +138,12 @@ def _read_records(path: Path, parse: Callable[[dict, Path], _Record]) -> dict[st
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
-                raw = json.loads(line, parse_constant=_reject_constant)
+                raw = json.loads(
+                    line,
+                    parse_constant=_reject_constant,
+                    parse_float=_parse_finite_float,
+                    object_pairs_hook=_parse_unique_object,
+                )
                 record = parse(raw, path)
                 if record.id in records:
                     raise ValueError(f"duplicate id {record.id!r}")
@@ -142,9 +161,9 @@ def read_requests(path: Path) -> dict[str, GenerationRequest]:
     return records
 
 
-def read_manifest(path: Path, *, allow_file_payloads: bool = False) -> dict[str, ManifestRecord]:
+def read_manifest(path: Path) -> dict[str, ManifestRecord]:
     """Read references or predictions keyed by sample ID."""
-    return _read_records(path, lambda raw, manifest: _parse_record(raw, manifest, allow_file_payloads))
+    return _read_records(path, _parse_record)
 
 
 def write_manifest(path: Path, records: Iterable[GenerationRequest | ManifestRecord]) -> None:

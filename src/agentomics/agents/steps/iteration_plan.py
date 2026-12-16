@@ -26,7 +26,6 @@ from agentomics.runtime.step_outputs import load_step_output, load_step_outputs
 from agentomics.runtime.system_resources import get_resources_summary
 from agentomics.tools.tool_registry import get_tool_names
 from agentomics.utils.config import Config
-from agentomics.utils.printing_utils import truncate_float
 
 SUPPLEMENTARY_MAX_TOOL_CALLS = 50
 SUPPLEMENTARY_MAX_CONTEXT_TOKENS = 100_000
@@ -238,10 +237,7 @@ class IterationPlanStep(AgentomicsAgenticStep):
 
         iteration_summaries = ""
         for iteration, record in sorted_iteration_to_records.items():
-            truncated_iteration_metrics = {
-                metric_name: truncate_float(metric_value)
-                for metric_name, metric_value in record["metrics"].items()
-            }
+            iteration_metrics = dict(record["metrics"])
             split_info = self._build_iteration_split_info(
                 iteration=iteration,
                 iteration_to_records=sorted_iteration_to_records,
@@ -259,7 +255,7 @@ class IterationPlanStep(AgentomicsAgenticStep):
                 </steps_outputs>
                 {f"<extra_info>\n{extra_info}\n</extra_info>" if extra_info else ""}
                 <metrics>
-                {truncated_iteration_metrics if truncated_iteration_metrics else "Inference script failed, no metrics available."}
+                {iteration_metrics if iteration_metrics else "Inference script failed, no metrics available."}
                 </metrics>
                 <standing_info>
                 {standing_info}

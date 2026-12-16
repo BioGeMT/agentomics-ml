@@ -42,7 +42,11 @@ def build_generation_step_response(fields, messages, config):
     if "representation" in fields:
         return [], {"representation": "First token of the input text."}
     if "architecture" in fields:
-        return [], {"architecture": "Most frequent response per first token.", "hyperparameters": "None."}
+        return [], {
+            "architecture_description": "Most frequent response per first token.",
+            "hyperparameters": "None.",
+            "architecture": "other",
+        }
     if "training_summary" in fields:
         split = _previous_step_output(messages, "mini_train_path")
         script = step / "train.py"
@@ -58,6 +62,7 @@ def build_generation_step_response(fields, messages, config):
         ], {
             "path_to_train_file": str(script), "path_to_model_file": str(artifacts / "model.json"),
             "path_to_artifacts_dir": str(artifacts), "training_summary": "Fit a first-token baseline.",
+            "trained_architecture": "other",
             "unresolved_issues": None,
         }
     if "inference_summary" in fields:

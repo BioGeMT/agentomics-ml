@@ -36,7 +36,7 @@ class DataSplitOutput(AgenticStepOutput):
     val_path: str = Field(description="Path to generated validation split folder")
     mini_train_path: str = Field(description="Path to generated mini_train split folder")
     splitting_strategy: str = Field(description="Detailed description of the splitting strategy used")
-    split_changed: bool = Field(
+    split_changed: SkipJsonSchema[bool] = Field(
         default=False,
         description="Whether the train/validation split changed during this step. Populated programmatically.",
     )
@@ -158,6 +158,7 @@ class DataSplitStep(AgentomicsAgenticStep):
             if train_path.parent != val_path.parent or train_path.parent != mini_train_path.parent:
                 raise ModelRetry("Train, validation, and mini_train split folders must be in the same directory.")
             if not self._get_generated_split_paths(result):
+                result.split_changed = False
                 result.split_version = int(train_path.parent.name.removeprefix("split_"))
                 result.splitting_strategy = self._get_split_strategy(result.split_version)
             return result

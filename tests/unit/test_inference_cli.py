@@ -110,7 +110,7 @@ def test_inference_refuses_references_that_the_model_container_could_read(infere
 
 
 def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_factory, capsys, monkeypatch):
-    scorer = GenerationScorer("SCORE", {}, lambda split, predictions: {}, lambda split: None)
+    scorer = GenerationScorer("SCORE", {}, lambda split, predictions, _metadata: {}, lambda split, _metadata: None)
     monkeypatch.setitem(GENERATION_SCORERS, "file_scorer", scorer)
     config = config_factory(task_type="generation", task_metadata={"scorer": "file_scorer"})
     save_config_to_file(config)
@@ -130,7 +130,61 @@ def test_inference_refuses_reference_payload_in_output_mount(tmp_path, config_fa
     assert "target.bin outside input/" in capsys.readouterr().err
 
 
-def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, config_factory, monkeypatch):
+def test_reinference_replaces_and_cleans_owned_prediction_files(tmp_path, config_factory, monkeypatch):
+    config = config_factory(
+        task_type="generation", task_metadata={"output_format": "either", "output_count": 1},
+    )
+    save_config_to_file(config)
+    iteration = Path("run/iteration_1")
+    script = Path(config.workspace_dir) / iteration / "model_inference/inference.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.touch()
+    guesses = tmp_path / "predictions.jsonl"
+    artifacts_dir = tmp_path / "predictions.jsonl.files"
+
+    def generate(*, input_path, output_path, **kwargs):
+        request_id, = read_requests(input_path / "requests.jsonl")
+        if request_id == "inline":
+            write_jsonl(output_path, [{"id": "p", "request_id": request_id, "value": "ok"}])
+            return
+        if request_id != "missing":
+            (output_path.parent / f"{request_id}.bin").write_text(request_id, encoding="utf-8")
+        write_jsonl(output_path, [{"id": "p", "request_id": request_id, "path": f"{request_id}.bin"}])
+
+    monkeypatch.setattr("agentomics.runtime.inference_workflow.restore_iteration_environment", lambda *args: tmp_path)
+    monkeypatch.setattr("agentomics.runtime.inference_workflow.run_inference_script", generate)
+
+    def run_for(request_id: str) -> None:
+        split = tmp_path / request_id
+        write_jsonl(split / "input/requests.jsonl", [{"id": request_id, "input": {"value": "input"}}])
+        arguments = Namespace(
+            agent_dir=Path(config.workspace_dir), input_path=split, output=guesses,
+            iteration_dir=iteration, artifacts_dir=None, all_iterations=False, cpu_only=True,
+        )
+        run_inference_workflow(arguments)
+
+    run_for("first")
+    assert sorted(p.name for p in artifacts_dir.iterdir()) == ["first.bin"]
+    assert (guesses.parent / read_manifest(guesses)["p"].path).read_text(encoding="utf-8") == "first"
+
+    run_for("second")
+    assert sorted(p.name for p in artifacts_dir.iterdir()) == ["second.bin"]
+    assert (guesses.parent / read_manifest(guesses)["p"].path).read_text(encoding="utf-8") == "second"
+
+    run_for("inline")
+    assert not artifacts_dir.exists()
+    assert read_manifest(guesses)["p"].value == "ok"
+
+    run_for("third")
+    assert sorted(p.name for p in artifacts_dir.iterdir()) == ["third.bin"]
+
+    with pytest.raises(ValueError, match="path must name a file"):
+        run_for("missing")
+    assert not guesses.exists()
+    assert not artifacts_dir.exists()
+
+
+def test_reinference_refuses_to_delete_unowned_artifacts_directory(tmp_path, config_factory, monkeypatch):
     config = config_factory(
         task_type="generation", task_metadata={"output_format": "file", "output_count": 1},
     )
@@ -140,32 +194,17 @@ def test_reinference_isolates_prediction_files_on_reused_output_path(tmp_path, c
     script.parent.mkdir(parents=True, exist_ok=True)
     script.touch()
     guesses = tmp_path / "predictions.jsonl"
+    artifacts_dir = tmp_path / "predictions.jsonl.files"
+    artifacts_dir.mkdir()
+    user_file = artifacts_dir / "keep.txt"
+    user_file.write_text("important", encoding="utf-8")
 
-    def generate(*, input_path, output_path, **kwargs):
-        request_id, = read_requests(input_path / "requests.jsonl")
-        if request_id != "missing":
-            (output_path.parent / "result.bin").write_text(request_id, encoding="utf-8")
-        write_jsonl(output_path, [{"id": "p", "request_id": request_id, "path": "result.bin"}])
-
-    monkeypatch.setattr("agentomics.runtime.inference_workflow.restore_iteration_environment", lambda *args: tmp_path)
-    monkeypatch.setattr("agentomics.runtime.inference_workflow.run_inference_script", generate)
-    payloads = []
-    for request_id in ("first", "second", "missing"):
-        split = tmp_path / request_id
-        write_jsonl(split / "input/requests.jsonl", [{"id": request_id, "input": {"value": "input"}}])
-        arguments = Namespace(
-            agent_dir=Path(config.workspace_dir), input_path=split, output=guesses,
-            iteration_dir=iteration, artifacts_dir=None, all_iterations=False, cpu_only=True,
-        )
-        if request_id == "missing":
-            with pytest.raises(ValueError, match="path must name a file"):
-                run_inference_workflow(arguments)
-            assert not guesses.exists()
-            continue
+    split = tmp_path / "split"
+    write_jsonl(split / "input/requests.jsonl", [{"id": "a", "input": {"value": "input"}}])
+    arguments = Namespace(
+        agent_dir=Path(config.workspace_dir), input_path=split, output=guesses,
+        iteration_dir=iteration, artifacts_dir=None, all_iterations=False, cpu_only=True,
+    )
+    with pytest.raises(ValueError, match="Refusing to remove existing artifacts directory"):
         run_inference_workflow(arguments)
-        record = read_manifest(guesses, allow_file_payloads=True)["p"]
-        assert record.request_id == request_id
-        payloads.append(guesses.parent / record.path)
-
-    assert payloads[0] != payloads[1]
-    assert [path.read_text(encoding="utf-8") for path in payloads] == ["first", "second"]
+    assert user_file.read_text(encoding="utf-8") == "important"

@@ -78,7 +78,7 @@ def read_generation_split(directory: Path) -> GenerationSplit:
 
 
 def read_generation_references(path: Path) -> dict[str, ManifestRecord]:
-    references = read_manifest(path, allow_file_payloads=True)
+    references = read_manifest(path)
     input_dir = path.parent / INPUT_DIR_NAME
     for record in references.values():
         if record.path is not None and (

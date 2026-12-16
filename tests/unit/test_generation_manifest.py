@@ -82,12 +82,16 @@ def test_request_manifest_round_trips_optional_inputs_and_conditions(tmp_path):
     assert [json.loads(line) for line in manifest.read_text().splitlines()] == rows
 
 
-def test_non_request_file_payloads_require_opt_in(tmp_path):
-    (tmp_path / "a.png").write_bytes(b"png")
-    write_jsonl(tmp_path / "references.jsonl", [{"id": "r", "request_id": "a", "path": "a.png"}])
+def test_manifest_rejects_duplicate_json_keys_and_overflow_floats(tmp_path):
+    dup_manifest = tmp_path / "dup.jsonl"
+    dup_manifest.write_text('{"id": "r", "request_id": "a", "value": {"k": 1, "k": 2}}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        read_manifest(dup_manifest)
 
-    with pytest.raises(ValueError, match="unexpected fields: path"):
-        read_manifest(tmp_path / "references.jsonl")
+    overflow_manifest = tmp_path / "overflow.jsonl"
+    overflow_manifest.write_text('{"id": "r", "request_id": "a", "value": 1e999}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="non-finite float"):
+        read_manifest(overflow_manifest)
 
 
 @pytest.mark.parametrize("filename", ["predictions.jsonl", "references.jsonl"])
@@ -102,7 +106,7 @@ def test_output_manifest_round_trips_inline_and_file_payloads(tmp_path, filename
     manifest = tmp_path / filename
     write_manifest(manifest, records)
 
-    assert read_manifest(manifest, allow_file_payloads=True) == {record.id: record for record in records}
+    assert read_manifest(manifest) == {record.id: record for record in records}
 
 
 @pytest.mark.parametrize(
@@ -119,7 +123,7 @@ def test_invalid_output_payloads_are_rejected(tmp_path, payload, error):
     write_jsonl(manifest, [{"id": "p", "request_id": "a", **payload}])
 
     with pytest.raises(ValueError, match=error):
-        read_manifest(manifest, allow_file_payloads=True)
+        read_manifest(manifest)
 
 
 def test_output_payload_cannot_link_outside_manifest_directory(tmp_path):
@@ -130,4 +134,4 @@ def test_output_payload_cannot_link_outside_manifest_directory(tmp_path):
     (manifest.parent / "sample.bin").symlink_to(outside)
 
     with pytest.raises(ValueError, match="path must name a file within the manifest directory"):
-        read_manifest(manifest, allow_file_payloads=True)
+        read_manifest(manifest)

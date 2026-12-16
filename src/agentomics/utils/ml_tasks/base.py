@@ -24,7 +24,7 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.datasets.csv_converter import convert_inference_csv
 from agentomics.datasets.label_processing import load_split_label_dfs
-from agentomics.runtime.filesystem import create_absolute_symlink
+from agentomics.runtime.filesystem import create_absolute_symlink, remove_path
 from agentomics.utils.metrics import Metric
 
 
@@ -207,6 +207,18 @@ class MLTask(ABC):
     def stage_prediction_output(self, output_path: Path) -> Iterator[Path]:
         """Yield the script's output path and publish any artifacts on successful exit."""
         yield output_path
+
+    def prediction_artifacts_path(self, predictions_path: Path) -> Path | None:
+        """Return the directory of sidecar payload files owned by `predictions_path`, or `None`."""
+        return None
+
+    def cleanup_prediction_output(self, output_path: Path) -> None:
+        """Remove a previous prediction output and any verified task-owned sidecar artifacts."""
+        if output_path.is_symlink():
+            raise ValueError(f"Prediction output path must not be a symlink: {output_path}")
+        if output_path.is_dir():
+            raise IsADirectoryError(output_path)
+        remove_path(output_path)
 
     def private_reference_paths(self, references_path: Path) -> tuple[Path, ...]:
         """Return the files that must be kept outside inference mounts."""

@@ -3,10 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from agentomics.runtime.evaluate_result import get_metrics
-from agentomics.utils.ml_tasks import get_task
-from agentomics.utils.ml_tasks.base import MLTask
+from agentomics.utils.ml_tasks import MLTask, get_task
 from agentomics.runtime.conda_utils import run_python_in_environment
-from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.exceptions import AgentScriptFailed
 from agentomics.utils.text_processing_utils import collapse_repeated_lines, concise_output
 from agentomics.datasets.data_contract import INPUT_DIR_NAME
@@ -47,7 +45,7 @@ def run_inference_on_split(
     input_path = split_path / INPUT_DIR_NAME
     if not input_path.is_dir():
         raise FileNotFoundError(f"Split input folder not found at {input_path}")
-    remove_path(output_path)
+    task.cleanup_prediction_output(output_path)
     with task.stage_prediction_output(output_path) as staged_output:
         result = run_inference_script(
             env_path=conda_env_path,

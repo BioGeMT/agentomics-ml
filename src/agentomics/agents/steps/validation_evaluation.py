@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import traceback
 from pathlib import Path
 
@@ -38,6 +39,9 @@ class ValidationEvaluationStep(AgentomicsStep):
         validation_metric_key = f"validation/{metric_name}"
         if validation_metric_key not in new_metrics:
             return False
+        new_value = new_metrics[validation_metric_key]
+        if not isinstance(new_value, (int, float)) or isinstance(new_value, bool) or not math.isfinite(new_value):
+            return False
 
         best_iteration = load_best_iteration_snapshot_iteration(config)
         if best_iteration is None:
@@ -62,7 +66,6 @@ class ValidationEvaluationStep(AgentomicsStep):
         task = get_task(config.task_type)
         _, supported_metrics = task.validation_metrics(config.task_metadata)
         higher_is_better = supported_metrics[metric_name].higher_is_better
-        new_value = new_metrics[validation_metric_key]
         best_value = best_metrics[validation_metric_key]
         return new_value > best_value if higher_is_better else new_value < best_value
 
@@ -121,6 +124,15 @@ class ValidationEvaluationStep(AgentomicsStep):
                     evaluation_stage=evaluation_stage,
                     task_metadata=self.config.task_metadata,
                 )
+                for metric_name, metric_value in evaluation_metrics.items():
+                    if (
+                        not isinstance(metric_value, (int, float))
+                        or isinstance(metric_value, bool)
+                        or not math.isfinite(metric_value)
+                    ):
+                        raise ValueError(
+                            f"Non-finite metric value for {evaluation_stage}/{metric_name}: {metric_value!r}"
+                        )
                 metrics.update(
                     {
                         f"{evaluation_stage}/{metric_name}": metric_value

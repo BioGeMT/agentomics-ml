@@ -226,10 +226,6 @@ def pretty_print_node(node):
         pretty_print(f"DEVINFO: Unexpected node type: {type(node)}")
         pretty_print(node)
 
-def truncate_float(f, decimals=3):
-    factor = 10 ** decimals
-    return int(f * factor) / factor
-
 def print_phase(title: str):
     print(f"\n{bcolors.BOLD}{bcolors.PRETTY_BLUE}■ {title}{bcolors.ENDC}\n")
 

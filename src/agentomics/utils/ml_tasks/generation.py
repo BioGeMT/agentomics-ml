@@ -28,7 +28,7 @@ from agentomics.datasets.generation_split import (
     replace_with_generation_splits,
     request_selection_instructions,
 )
-from agentomics.runtime.filesystem import restore_host_ownership
+from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.metrics import Metric
 from agentomics.utils.ml_tasks.base import MLTask
 
@@ -55,18 +55,19 @@ class GenerationScorer:
 
     default_metric: str
     metrics: dict[str, Metric]
-    score: Callable[[GenerationSplit, dict[str, ManifestRecord]], dict[str, float]]
-    validate_split: Callable[[GenerationSplit], None]
+    score: Callable[[GenerationSplit, dict[str, ManifestRecord], dict], dict[str, float]]
+    validate_split: Callable[[GenerationSplit, dict], None]
     supports_file_predictions: bool = True
 
 
-def _validate_exact_match_split(split: GenerationSplit) -> None:
+def _validate_exact_match_split(split: GenerationSplit, task_metadata: dict) -> None:
     references = split.references
     if any(reference.path is not None for reference in references.values()):
         raise ValueError(f"{split.directory}: exact_match requires inline reference values")
     referenced_ids = {reference.request_id for reference in references.values()}
     for request_id in sorted(split.requests.keys() - referenced_ids):
         raise ValueError(f"{split.directory}: exact_match requires a reference for request {request_id!r}")
+    validate_output_values(references.values(), task_metadata)
 
 
 def _json_equal(left: object, right: object) -> bool:
@@ -93,7 +94,9 @@ def _exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord])
     return sum(sum(group) / len(group) for group in matches.values()) / len(split.requests)
 
 
-def _score_exact_match(split: GenerationSplit, predictions: dict[str, ManifestRecord]) -> dict[str, float]:
+def _score_exact_match(
+    split: GenerationSplit, predictions: dict[str, ManifestRecord], task_metadata: dict,
+) -> dict[str, float]:
     return {"EXACT_MATCH": _exact_match(split, predictions)}
 
 
@@ -108,6 +111,52 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
 }
 
 
+def _verify_owned_artifacts_dir(output_path: Path, artifacts_dir: Path) -> bool:
+    """Verify destination safety and whether an existing artifacts directory belongs to `output_path`."""
+    if output_path.is_symlink():
+        raise ValueError(f"Prediction output path must not be a symlink: {output_path}")
+    if output_path.is_dir():
+        raise IsADirectoryError(output_path)
+    if artifacts_dir.is_symlink():
+        raise ValueError(f"Prediction artifacts directory must not be a symlink: {artifacts_dir}")
+    if not artifacts_dir.exists():
+        return False
+    if not artifacts_dir.is_dir():
+        raise ValueError(f"Prediction artifacts path must be a directory: {artifacts_dir}")
+    if not output_path.is_file():
+        raise ValueError(
+            f"Refusing to remove existing artifacts directory without an owning manifest: {artifacts_dir}"
+        )
+    try:
+        records = read_manifest(output_path)
+    except (OSError, ValueError) as error:
+        raise ValueError(
+            f"Refusing to remove existing artifacts directory for unreadable manifest {output_path}: {error}"
+        ) from error
+    artifacts_root = artifacts_dir.resolve()
+    expected_files: set[Path] = set()
+    for record in records.values():
+        if record.path is None:
+            continue
+        resolved = (output_path.parent / record.path).resolve()
+        if not resolved.is_relative_to(artifacts_root):
+            raise ValueError(
+                f"Refusing to remove artifacts directory: manifest {output_path} references payload outside {artifacts_dir}"
+            )
+        expected_files.add(resolved)
+    actual_files: set[Path] = set()
+    for entry in artifacts_dir.rglob("*"):
+        if entry.is_symlink():
+            raise ValueError(f"Refusing to remove artifacts directory containing symlink: {entry}")
+        if entry.is_file():
+            actual_files.add(entry.resolve())
+    if not expected_files or not actual_files.issubset(expected_files):
+        raise ValueError(
+            f"Refusing to remove artifacts directory containing files not owned by {output_path}: {artifacts_dir}"
+        )
+    return True
+
+
 class GenerationTask(MLTask):
     """Generate outputs for each request, scored by the scorer that `task_metadata["scorer"]` names."""
 
@@ -116,7 +165,13 @@ class GenerationTask(MLTask):
     prediction_filename = PREDICTIONS_FILE_NAME
 
     def metrics(self) -> dict[str, Metric]:
-        return {name: metric for scorer in GENERATION_SCORERS.values() for name, metric in scorer.metrics.items()}
+        merged: dict[str, Metric] = {}
+        for scorer_name, scorer in GENERATION_SCORERS.items():
+            for metric_name, metric in scorer.metrics.items():
+                if metric_name in merged:
+                    raise ValueError(f"Duplicate generation metric name {metric_name!r} in scorer {scorer_name!r}")
+                merged[metric_name] = metric
+        return merged
 
     def validation_metrics(self, task_metadata: dict) -> tuple[str, dict[str, Metric]]:
         scorer = self._get_scorer(task_metadata)
@@ -142,13 +197,13 @@ class GenerationTask(MLTask):
 
     def _validate_split(self, split_dir: Path, task_metadata: dict) -> GenerationSplit:
         split = read_generation_split(split_dir)
-        self._get_scorer(task_metadata).validate_split(split)
+        self._get_scorer(task_metadata).validate_split(split, task_metadata)
         return split
 
     def _read_predictions(
         self, requests: dict[str, GenerationRequest], predictions_path: Path, task_metadata: dict,
     ) -> dict[str, ManifestRecord]:
-        predictions = read_manifest(predictions_path, allow_file_payloads=True)
+        predictions = read_manifest(predictions_path)
         validate_output_counts(requests, predictions, task_metadata["output_count"])
         validate_output_values(predictions.values(), task_metadata)
         output_format = _output_format(task_metadata)
@@ -192,8 +247,20 @@ class GenerationTask(MLTask):
     def validate_predictions(self, split_dir: Path, predictions_path: Path, task_metadata: dict) -> None:
         self._read_predictions(read_generation_requests(split_dir / INPUT_DIR_NAME), predictions_path, task_metadata)
 
+    def prediction_artifacts_path(self, predictions_path: Path) -> Path:
+        return predictions_path.with_name(f"{predictions_path.name}.files")
+
+    def cleanup_prediction_output(self, output_path: Path) -> None:
+        artifacts_dir = self.prediction_artifacts_path(output_path)
+        remove_artifacts = _verify_owned_artifacts_dir(output_path, artifacts_dir)
+        remove_path(output_path)
+        if remove_artifacts:
+            remove_path(artifacts_dir)
+
     @contextmanager
     def stage_prediction_output(self, output_path: Path) -> Iterator[Path]:
+        artifacts_dir = self.prediction_artifacts_path(output_path)
+        _verify_owned_artifacts_dir(output_path, artifacts_dir)
         with tempfile.TemporaryDirectory(dir=output_path.parent) as directory:
             staged = Path(directory) / output_path.name
             yield staged
@@ -202,26 +269,36 @@ class GenerationTask(MLTask):
             if not staged.is_file():
                 return
 
-            records = read_manifest(staged, allow_file_payloads=True)
+            records = read_manifest(staged)
             payloads = {record.path for record in records.values() if record.path is not None}
+            remove_old_artifacts = _verify_owned_artifacts_dir(output_path, artifacts_dir)
             if not payloads:
                 staged.replace(output_path)
+                if remove_old_artifacts:
+                    remove_path(artifacts_dir)
                 return
 
-            payload_dir = Path(tempfile.mkdtemp(prefix=f"{output_path.stem}_files_", dir=output_path.parent))
+            staged_payloads = Path(tempfile.mkdtemp(prefix=f".{output_path.name}.files.", dir=output_path.parent))
+            published_artifacts = False
             try:
                 for path in payloads:
-                    destination = payload_dir / path
+                    destination = staged_payloads / path
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(staged.parent / path, destination)
                 write_manifest(staged, [
-                    record if record.path is None else replace(record, path=Path(payload_dir.name) / record.path)
+                    record if record.path is None else replace(record, path=Path(artifacts_dir.name) / record.path)
                     for record in records.values()
                 ])
-                restore_host_ownership(payload_dir)
+                if remove_old_artifacts:
+                    remove_path(artifacts_dir)
+                staged_payloads.rename(artifacts_dir)
+                published_artifacts = True
                 staged.replace(output_path)
             except BaseException:
-                shutil.rmtree(payload_dir)
+                if published_artifacts:
+                    remove_path(artifacts_dir)
+                else:
+                    remove_path(staged_payloads)
                 raise
 
     def private_reference_paths(self, references_path: Path) -> tuple[Path, ...]:
@@ -240,7 +317,7 @@ class GenerationTask(MLTask):
             references=_resolve_payload_paths(split.references, split_dir),
         )
         predictions = _resolve_payload_paths(predictions, predictions_path.parent)
-        return self._get_scorer(task_metadata).score(split, predictions)
+        return self._get_scorer(task_metadata).score(split, predictions, task_metadata)
 
     def count_split_samples(self, split_dir: Path) -> int | None:
         input_dir = split_dir / INPUT_DIR_NAME

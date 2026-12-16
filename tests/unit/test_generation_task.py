@@ -146,7 +146,7 @@ def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
     (tmp_path / "sample.bin").write_bytes(b"sample")
     scored = []
 
-    def score(batch, samples):
+    def score(batch, samples, _metadata):
         scored.append((
             batch.requests["a"].input.path.read_bytes(),
             batch.requests["a"].condition.path.read_bytes(),
@@ -155,7 +155,7 @@ def test_registered_scorer_selects_the_metric_and_scores(tmp_path):
         ))
         return {"SCORE": 0.5}
 
-    scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, lambda batch: None)
+    scorer = GenerationScorer("SCORE", {"SCORE": Metric(None, False, True)}, score, lambda batch, _metadata: None)
     metadata = {"scorer": "example", "output_count": 1, "output_format": "file"}
     with patch.dict(GENERATION_SCORERS, {"example": scorer}):
         assert resolve_val_metric(TASK.name, None, metadata) == "SCORE"
@@ -218,3 +218,16 @@ def test_file_backed_prediction_is_not_a_json_null(tmp_path):
 
     with pytest.raises(ValueError, match="must have an inline value to satisfy output_schema"):
         TASK.validate_predictions(split, predictions, {**PREPARED_METADATA, "output_schema": {"type": "null"}})
+
+
+def test_exact_match_references_must_follow_output_schema(tmp_path):
+    _write_generation_dataset(tmp_path, {**METADATA, "output_schema": {"type": "integer"}})
+    with pytest.raises(ValueError, match="violates output_schema"):
+        check_dataset(tmp_path)
+
+
+def test_duplicate_generation_metric_names_are_rejected():
+    dup = GenerationScorer("EXACT_MATCH", {"EXACT_MATCH": Metric(None, False, True)}, lambda *_: {}, lambda *_: None)
+    with patch.dict(GENERATION_SCORERS, {"duplicate": dup}):
+        with pytest.raises(ValueError, match="Duplicate generation metric name"):
+            TASK.metrics()
