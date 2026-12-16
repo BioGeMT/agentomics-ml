@@ -11,6 +11,15 @@ from typing import Self, TypeVar
 REQUESTS_FILE_NAME = "requests.jsonl"
 REFERENCES_FILE_NAME = "references.jsonl"
 PREDICTIONS_FILE_NAME = "predictions.jsonl"
+DEFAULT_OUTPUT_FORMAT = "inline"
+OUTPUT_FORMATS = ("inline", "file", "either")
+
+
+def parse_output_format(metadata: dict) -> str:
+    output_format = metadata.get("output_format", DEFAULT_OUTPUT_FORMAT)
+    if not isinstance(output_format, str) or output_format not in OUTPUT_FORMATS:
+        raise ValueError("task_metadata.output_format must be inline, file, or either")
+    return output_format
 
 
 @dataclass(frozen=True, kw_only=True)

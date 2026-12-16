@@ -15,6 +15,7 @@ from agentomics.datasets.generation_manifest import (
     ManifestRecord,
     Payload,
     output_count,
+    parse_output_format,
     read_manifest,
     validate_output_counts,
     write_manifest,
@@ -56,9 +57,7 @@ _OUTPUT_FORMAT_INSTRUCTIONS = {
 
 
 def _output_format(metadata: dict) -> str:
-    output_format = metadata.get("output_format", "inline")
-    if not isinstance(output_format, str) or output_format not in _OUTPUT_FORMAT_INSTRUCTIONS:
-        raise ValueError("task_metadata.output_format must be inline, file, or either")
+    output_format = parse_output_format(metadata)
     if "output_schema" in metadata and output_format != "inline":
         raise ValueError("task_metadata.output_schema requires inline output_format")
     return output_format
@@ -131,12 +130,6 @@ def _score_exact_match(
     return {"EXACT_MATCH": _exact_match(split, predictions)}
 
 
-def _prepare_distribution_metadata_adapter(
-    splits: dict[str, GenerationSplit], task_metadata: dict, fit: bool,
-) -> dict:
-    return prepare_distribution_metadata(splits, task_metadata, fit=fit)
-
-
 GENERATION_SCORERS: dict[str, GenerationScorer] = {
     "exact_match": GenerationScorer(
         default_metric="EXACT_MATCH",
@@ -151,7 +144,7 @@ GENERATION_SCORERS: dict[str, GenerationScorer] = {
         score=score_distribution,
         validate_split=validate_distribution_split,
         supports_file_predictions=True,
-        prepare_metadata=_prepare_distribution_metadata_adapter,
+        prepare_metadata=prepare_distribution_metadata,
         validate_predictions=validate_distribution_predictions,
         task_knowledge=distribution_task_knowledge,
         output_description=distribution_output_description,
@@ -371,6 +364,7 @@ class GenerationTask(MLTask):
                 return
 
             staged_payloads = Path(tempfile.mkdtemp(prefix=f".{output_path.name}.files.", dir=output_path.parent))
+            staged_payloads.chmod(0o755)
             published_artifacts = False
             try:
                 for path in payloads:

@@ -14,7 +14,12 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.model_selection import StratifiedKFold
 
 from agentomics.datasets.data_contract import TRAIN_SPLIT, VALIDATION_SPLIT
-from agentomics.datasets.generation_manifest import GenerationRequest, ManifestRecord, output_count
+from agentomics.datasets.generation_manifest import (
+    GenerationRequest,
+    ManifestRecord,
+    output_count,
+    parse_output_format,
+)
 from agentomics.datasets.generation_split import GenerationSplit
 from agentomics.utils.metrics import Metric
 
@@ -243,13 +248,7 @@ def _c2st_balanced_accuracy(x: np.ndarray, y: np.ndarray) -> float:
     return float(balanced_accuracy_score(labels, oof_predictions))
 
 
-def validate_distribution_split(split: GenerationSplit, task_metadata: dict) -> None:
-    output_format = task_metadata.get("output_format", "inline")
-    _validate_effective_output_counts(split.requests, task_metadata.get("output_count", 1))
-    expected_dim = _validate_positive_int(task_metadata["vector_dim"], "vector_dim") if "vector_dim" in task_metadata else None
-    grouped, _ = _load_grouped_vectors(
-        split.requests, split.references, split.directory, output_format, expected_dim,
-    )
+def _validate_reference_counts(split: GenerationSplit, grouped: dict[str, np.ndarray]) -> None:
     for request_id in split.requests:
         count = len(grouped.get(request_id, ()))
         if count < _MIN_DISTRIBUTION_SAMPLES:
@@ -259,11 +258,55 @@ def validate_distribution_split(split: GenerationSplit, task_metadata: dict) -> 
             )
 
 
+def _score_request(
+    request_id: str,
+    x_all: np.ndarray,
+    y_all: np.ndarray,
+    *,
+    scale: float,
+    directions: np.ndarray,
+    rng: np.random.Generator,
+    compute_density: bool,
+    compute_c2st: bool,
+) -> dict[str, float]:
+    x = _subsample_rows(x_all, _MAX_EVAL_SAMPLES, rng)
+    y = _subsample_rows(y_all, _MAX_EVAL_SAMPLES, rng)
+    d_xx = cdist(x, x, metric="euclidean")
+    d_yy = cdist(y, y, metric="euclidean")
+    d_xy = cdist(x, y, metric="euclidean")
+    if not (np.isfinite(d_xx).all() and np.isfinite(d_yy).all() and np.isfinite(d_xy).all()):
+        raise ValueError(f"non-finite pairwise distances for request {request_id!r}")
+
+    scores: dict[str, float] = {
+        "MMD": _unbiased_multi_bandwidth_mmd2(d_xx, d_yy, d_xy, scale),
+        "ENERGY_DISTANCE": _unbiased_energy_distance(d_xx, d_yy, d_xy),
+        "SLICED_WASSERSTEIN": _sliced_wasserstein_distance(x, y, directions),
+        "UNIQUENESS": len(np.unique(y_all, axis=0)) / len(y_all),
+    }
+    if compute_density:
+        density, coverage = _density_and_coverage(d_xx, d_xy)
+        scores["DENSITY"] = density
+        scores["COVERAGE"] = coverage
+    if compute_c2st:
+        scores["C2ST_BALANCED_ACCURACY"] = _c2st_balanced_accuracy(x, y)
+    return scores
+
+
+def validate_distribution_split(split: GenerationSplit, task_metadata: dict) -> None:
+    output_format = parse_output_format(task_metadata)
+    _validate_effective_output_counts(split.requests, task_metadata.get("output_count", 1))
+    expected_dim = _validate_positive_int(task_metadata["vector_dim"], "vector_dim") if "vector_dim" in task_metadata else None
+    grouped, _ = _load_grouped_vectors(
+        split.requests, split.references, split.directory, output_format, expected_dim,
+    )
+    _validate_reference_counts(split, grouped)
+
+
 def prepare_distribution_metadata(
-    splits: dict[str, GenerationSplit], task_metadata: dict, *, fit: bool,
+    splits: dict[str, GenerationSplit], task_metadata: dict, fit: bool,
 ) -> dict:
     updated = dict(task_metadata)
-    output_format = updated.get("output_format", "inline")
+    output_format = parse_output_format(updated)
     has_explicit_scale = "distribution_scale" in updated
     if not fit:
         if "vector_dim" not in updated:
@@ -283,13 +326,7 @@ def prepare_distribution_metadata(
             split.requests, split.references, split.directory, output_format, expected_dim,
         )
         expected_dim = observed_dim
-        for request_id in split.requests:
-            count = len(grouped.get(request_id, ()))
-            if count < _MIN_DISTRIBUTION_SAMPLES:
-                raise ValueError(
-                    f"{split.directory}: distribution scorer requires at least {_MIN_DISTRIBUTION_SAMPLES} references "
-                    f"for request {request_id!r}, found {count}"
-                )
+        _validate_reference_counts(split, grouped)
         grouped_by_split[split_name] = grouped
 
     if fit:
@@ -312,7 +349,7 @@ def validate_distribution_predictions(
     task_metadata: dict,
 ) -> None:
     _validate_effective_output_counts(requests, task_metadata["output_count"])
-    output_format = task_metadata.get("output_format", "inline")
+    output_format = parse_output_format(task_metadata)
     expected_dim = _validate_positive_int(task_metadata["vector_dim"], "vector_dim") if "vector_dim" in task_metadata else None
     _load_grouped_vectors(requests, predictions, predictions_dir, output_format, expected_dim)
 
@@ -322,7 +359,7 @@ def score_distribution(
     predictions: dict[str, ManifestRecord],
     task_metadata: dict,
 ) -> dict[str, float]:
-    output_format = task_metadata.get("output_format", "inline")
+    output_format = parse_output_format(task_metadata)
     scale = _validate_positive_finite_float(task_metadata.get("distribution_scale"), "distribution_scale")
     expected_dim = _validate_positive_int(task_metadata["vector_dim"], "vector_dim") if "vector_dim" in task_metadata else None
     ref_grouped, dim = _load_grouped_vectors(split.requests, split.references, split.directory, output_format, expected_dim)
@@ -330,59 +367,30 @@ def score_distribution(
 
     directions = _unit_directions(dim)
     rng = np.random.default_rng(0)
-
-    mmds: list[float] = []
-    energies: list[float] = []
-    swds: list[float] = []
-    uniqueness_scores: list[float] = []
-    densities: list[float] = []
-    coverages: list[float] = []
-    c2st_scores: list[float] = []
-
-    eligible_density = all(len(ref_grouped[request_id]) > _DENSITY_COVERAGE_K for request_id in split.requests)
-    eligible_c2st = all(
+    compute_density = all(len(ref_grouped[request_id]) > _DENSITY_COVERAGE_K for request_id in split.requests)
+    compute_c2st = all(
         min(len(ref_grouped[request_id]), len(pred_grouped[request_id])) >= _C2ST_FOLDS
         for request_id in split.requests
     )
 
-    for request_id in split.requests:
-        x_all = ref_grouped[request_id]
-        y_all = pred_grouped[request_id]
-        uniqueness_scores.append(len(np.unique(y_all, axis=0)) / len(y_all))
-
-        x = _subsample_rows(x_all, _MAX_EVAL_SAMPLES, rng)
-        y = _subsample_rows(y_all, _MAX_EVAL_SAMPLES, rng)
-
-        d_xx = cdist(x, x, metric="euclidean")
-        d_yy = cdist(y, y, metric="euclidean")
-        d_xy = cdist(x, y, metric="euclidean")
-        if not (np.isfinite(d_xx).all() and np.isfinite(d_yy).all() and np.isfinite(d_xy).all()):
-            raise ValueError(f"non-finite pairwise distances for request {request_id!r}")
-
-        mmds.append(_unbiased_multi_bandwidth_mmd2(d_xx, d_yy, d_xy, scale))
-        energies.append(_unbiased_energy_distance(d_xx, d_yy, d_xy))
-        swds.append(_sliced_wasserstein_distance(x, y, directions))
-
-        if eligible_density:
-            density, coverage = _density_and_coverage(d_xx, d_xy)
-            densities.append(density)
-            coverages.append(coverage)
-        if eligible_c2st:
-            c2st_scores.append(_c2st_balanced_accuracy(x, y))
-
-    num_requests = len(split.requests)
-    metrics: dict[str, float] = {
-        "MMD": sum(mmds) / num_requests,
-        "ENERGY_DISTANCE": sum(energies) / num_requests,
-        "SLICED_WASSERSTEIN": sum(swds) / num_requests,
-        "UNIQUENESS": sum(uniqueness_scores) / num_requests,
+    per_request = [
+        _score_request(
+            request_id,
+            ref_grouped[request_id],
+            pred_grouped[request_id],
+            scale=scale,
+            directions=directions,
+            rng=rng,
+            compute_density=compute_density,
+            compute_c2st=compute_c2st,
+        )
+        for request_id in split.requests
+    ]
+    num_requests = len(per_request)
+    return {
+        name: sum(scores[name] for scores in per_request) / num_requests
+        for name in per_request[0]
     }
-    if eligible_density:
-        metrics["DENSITY"] = sum(densities) / num_requests
-        metrics["COVERAGE"] = sum(coverages) / num_requests
-    if eligible_c2st:
-        metrics["C2ST_BALANCED_ACCURACY"] = sum(c2st_scores) / num_requests
-    return metrics
 
 
 def distribution_task_knowledge(task_metadata: dict) -> str:
@@ -402,7 +410,7 @@ def distribution_task_knowledge(task_metadata: dict) -> str:
 def distribution_output_description(task_metadata: dict) -> str:
     dim = task_metadata.get("vector_dim")
     dim_text = f" of length {dim}" if dim is not None else ""
-    output_format = task_metadata.get("output_format", "inline")
+    output_format = parse_output_format(task_metadata)
     if output_format == "file":
         return f"Each generated file must be a 1D float/int .npy array{dim_text} with finite values."
     if output_format == "either":
