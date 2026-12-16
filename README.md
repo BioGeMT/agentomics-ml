@@ -25,7 +25,7 @@ Documentation: [biogemt.github.io/agentomics-ml](https://biogemt.github.io/agent
 ## How It Works
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/BioGeMT/agentomics-ml/main/docs/assets/agentomics-overview.png" alt="Overview of the Agentomics model development workflow" width="65%">
+  <img src="https://raw.githubusercontent.com/BioGeMT/agentomics-ml/main/docs/assets/agentomics-overview.png" alt="Overview of the Agentomics model development workflow" width="45%">
 </p>
 
 1. Provide a training split (tabular data, images, sequences, ...), optional validation and test splits, and an optional task description or [supplementary materials](https://biogemt.github.io/agentomics-ml/user-guide/datasets/#supplementary-optional) such as dataset papers, helper scripts, or foundation-models.
