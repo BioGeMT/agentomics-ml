@@ -68,3 +68,32 @@ def test_generation_split_prompt_switches_to_sample_ids_in_by_sample_mode(config
     )
     assert "sample_ids.json" in artifacts
     assert "request_ids.json" not in artifacts
+
+
+@pytest.mark.parametrize("mini_train_only", [False, True])
+def test_generation_split_prompt_locks_to_request_ids_in_by_request_mode(config_factory, mini_train_only):
+    config = config_factory(
+        task_type="generation",
+        task_metadata={"scorer": "exact_match", "split_mode": "by_request", "output_count": 1},
+    )
+    task = get_task("generation")
+    artifacts = task.split_artifact_instructions(
+        config.dataset_dir / "train", mini_train_only=mini_train_only, task_metadata=config.task_metadata,
+    )
+    assert "request_ids.json" in artifacts
+    assert "sample_ids.json" not in artifacts
+
+
+def test_generation_split_prompt_lets_agent_choose_when_split_mode_is_omitted(config_factory):
+    config = config_factory(
+        task_type="generation",
+        task_metadata={"scorer": "distribution", "output_count": 4, "distribution_scale": 1.0},
+    )
+    task = get_task("generation")
+    artifacts = task.split_artifact_instructions(
+        config.dataset_dir / "train", mini_train_only=False, task_metadata=config.task_metadata,
+    )
+    assert "request_ids.json" in artifacts
+    assert "sample_ids.json" in artifacts
+    assert "dataset_description.md" in artifacts
+    assert "never mix" in artifacts

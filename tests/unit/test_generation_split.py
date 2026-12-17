@@ -2,6 +2,8 @@ import pytest
 
 from agentomics.datasets.generation_split import (
     SplitMode,
+    detect_selection_split_mode,
+    parse_split_mode,
     read_generation_split,
     read_request_selection,
     read_sample_selection,
@@ -100,3 +102,61 @@ def test_by_sample_split_selects_reference_samples_and_derives_requests(tmp_path
     subset = read_generation_split(tmp_path / "out")
     assert list(subset.requests) == ["cat"]
     assert list(subset.references) == ["c1", "c2"]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        ({}, None),
+        ({"split_mode": "by_request"}, SplitMode.BY_REQUEST),
+        ({"split_mode": "by_sample"}, SplitMode.BY_SAMPLE),
+    ],
+)
+def test_parse_split_mode_returns_none_when_omitted(metadata, expected):
+    assert parse_split_mode(metadata) is expected
+
+
+@pytest.mark.parametrize("bad_value", [None, 123, "unknown"])
+def test_parse_split_mode_rejects_invalid_values(bad_value):
+    with pytest.raises(ValueError, match="split_mode must be 'by_request' or 'by_sample'"):
+        parse_split_mode({"split_mode": bad_value})
+
+
+@pytest.mark.parametrize(
+    ("files_by_split", "expected", "error"),
+    [
+        ({"train": ["request_ids.json"], "validation": ["request_ids.json"]}, SplitMode.BY_REQUEST, None),
+        ({"train": ["sample_ids.json"], "validation": ["sample_ids.json"]}, SplitMode.BY_SAMPLE, None),
+        (
+            {"train": ["request_ids.json", "sample_ids.json"]},
+            None,
+            "write only one of request_ids.json or sample_ids.json, not both",
+        ),
+        (
+            {"train": ["request_ids.json"], "validation": []},
+            None,
+            "write either request_ids.json or sample_ids.json",
+        ),
+        (
+            {"train": ["request_ids.json"], "validation": ["sample_ids.json"]},
+            None,
+            "All split folders must use the same selection file",
+        ),
+    ],
+)
+def test_detect_selection_split_mode_enforces_single_consistent_selection_file(
+    tmp_path, files_by_split, expected, error,
+):
+    split_dirs = []
+    for name, filenames in files_by_split.items():
+        split_dir = tmp_path / name
+        split_dir.mkdir()
+        for filename in filenames:
+            (split_dir / filename).write_text('["a"]', encoding="utf-8")
+        split_dirs.append(split_dir)
+
+    if error is None:
+        assert detect_selection_split_mode(split_dirs) is expected
+    else:
+        with pytest.raises(ValueError, match=error):
+            detect_selection_split_mode(split_dirs)

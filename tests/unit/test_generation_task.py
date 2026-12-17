@@ -261,3 +261,38 @@ def test_duplicate_generation_metric_names_are_rejected():
     with patch.dict(GENERATION_SCORERS, {"duplicate": dup}):
         with pytest.raises(ValueError, match="Duplicate generation metric name"):
             TASK.metrics()
+
+
+def test_omitted_split_mode_infers_by_sample_from_provided_validation(tmp_path):
+    for split, ref_id, val in (("train", "r1", "a"), ("validation", "r2", "b")):
+        write_jsonl(tmp_path / f"{split}/input/requests.jsonl", [{"id": "u", "condition": {"value": "cat"}}])
+        write_jsonl(tmp_path / f"{split}/references.jsonl", [{"id": ref_id, "request_id": "u", "value": val}])
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"task_type": TASK.name, "task_metadata": METADATA}), encoding="utf-8",
+    )
+
+    prepared = check_dataset(tmp_path)
+    assert prepared["task_metadata"]["split_mode"] == "by_sample"
+    assert prepared["splits"]["train_rows"] == 1
+    assert prepared["splits"]["validation_rows"] == 1
+
+    # Explicit by_request still rejects shared request IDs.
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"task_type": TASK.name, "task_metadata": {**METADATA, "split_mode": "by_request"}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="overlapping IDs"):
+        check_dataset(tmp_path)
+
+
+def test_omitted_split_mode_infers_by_request_for_disjoint_validation_and_stays_unset_without_validation(tmp_path):
+    _write_generation_dataset(tmp_path, METADATA)
+    prepared_train_only = check_dataset(tmp_path)
+    assert "split_mode" not in prepared_train_only["task_metadata"]
+
+    write_jsonl(tmp_path / "validation/input/requests.jsonl", [{"id": "b", "input": {"value": "other"}}])
+    write_jsonl(tmp_path / "validation/references.jsonl", [{"id": "ref-b", "request_id": "b", "value": "ans"}])
+    prepared_with_val = check_dataset(tmp_path)
+    assert prepared_with_val["task_metadata"]["split_mode"] == "by_request"
+    assert prepared_with_val["splits"]["train_rows"] == 1
+    assert prepared_with_val["splits"]["validation_rows"] == 1

@@ -24,6 +24,9 @@ from agentomics.datasets.generation_output_schema import validate_output_require
 from agentomics.datasets.generation_split import (
     GenerationSplit,
     SplitMode,
+    detect_selection_split_mode,
+    flexible_selection_instructions,
+    infer_split_mode,
     parse_split_mode,
     read_generation_references,
     read_generation_requests,
@@ -275,6 +278,9 @@ class GenerationTask(MLTask):
             scorer.validate_split(split, task_metadata)
             validate_input_structure(split.directory / INPUT_DIR_NAME, input_structure)
         if TRAIN_SPLIT in splits and VALIDATION_SPLIT in splits:
+            if split_mode is None:
+                split_mode = infer_split_mode(splits[TRAIN_SPLIT], splits[VALIDATION_SPLIT])
+                task_metadata = {**task_metadata, "split_mode": split_mode.value}
             self._validate_train_validation_overlap(splits[TRAIN_SPLIT], splits[VALIDATION_SPLIT], split_mode)
         destination_dir.mkdir(parents=True, exist_ok=True)
         replace_with_generation_splits(
@@ -424,6 +430,25 @@ class GenerationTask(MLTask):
         split_mode = parse_split_mode(task_metadata)
         scorer = self._get_scorer(task_metadata)
         source = self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata) if agent_written else None
+        existing_splits = {
+            name: self._validate_split(path, task_metadata)
+            for name, path in split_dirs.items()
+            if path not in agent_written
+        }
+        if split_mode is None:
+            if agent_written:
+                detected_mode = detect_selection_split_mode(agent_written)
+                if TRAIN_SPLIT in existing_splits and VALIDATION_SPLIT in existing_splits:
+                    inferred_mode = infer_split_mode(existing_splits[TRAIN_SPLIT], existing_splits[VALIDATION_SPLIT])
+                    if detected_mode is not inferred_mode:
+                        raise ValueError(
+                            f"Selection format {detected_mode.value!r} does not match the provided "
+                            f"train/validation split ({inferred_mode.value!r})"
+                        )
+                split_mode = detected_mode
+            else:
+                split_mode = infer_split_mode(existing_splits[TRAIN_SPLIT], existing_splits[VALIDATION_SPLIT])
+
         split_ids: dict[str, set[str]] = {}
         for name, path in split_dirs.items():
             if path in agent_written:
@@ -437,7 +462,7 @@ class GenerationTask(MLTask):
                 scorer.validate_split(subset, task_metadata)
                 split_ids[name] = selected
             else:
-                existing = self._validate_split(path, task_metadata)
+                existing = existing_splits[name]
                 split_ids[name] = set(existing.references if split_mode is SplitMode.BY_SAMPLE else existing.requests)
 
         if split_dirs[TRAIN_SPLIT] in agent_written:
@@ -455,7 +480,7 @@ class GenerationTask(MLTask):
     def write_agent_splits(
         self, agent_written: set[Path], *, dataset_dir: Path, step_dir: Path, task_metadata: dict,
     ) -> None:
-        split_mode = parse_split_mode(task_metadata)
+        split_mode = parse_split_mode(task_metadata) or detect_selection_split_mode(agent_written)
         source = self._validate_split(dataset_dir / TRAIN_SPLIT, task_metadata)
         read_selection = read_sample_selection if split_mode is SplitMode.BY_SAMPLE else read_request_selection
         replace_with_generation_splits(
@@ -478,6 +503,8 @@ class GenerationTask(MLTask):
         self, train_split_path: Path, *, mini_train_only: bool, task_metadata: dict,
     ) -> str:
         split_mode = parse_split_mode(task_metadata)
+        if split_mode is None:
+            return flexible_selection_instructions(train_split_path, mini_train_only=mini_train_only)
         if split_mode is SplitMode.BY_SAMPLE:
             instructions = sample_selection_instructions(train_split_path)
             if mini_train_only:

@@ -31,14 +31,38 @@ class SplitMode(StrEnum):
     BY_SAMPLE = "by_sample"
 
 
-def parse_split_mode(task_metadata: dict) -> SplitMode:
-    raw = task_metadata.get("split_mode", SplitMode.BY_REQUEST)
+def parse_split_mode(task_metadata: dict) -> SplitMode | None:
+    if "split_mode" not in task_metadata:
+        return None
+    raw = task_metadata["split_mode"]
     if not isinstance(raw, str):
         raise ValueError("task_metadata.split_mode must be 'by_request' or 'by_sample'")
     try:
         return SplitMode(raw)
     except ValueError as error:
         raise ValueError("task_metadata.split_mode must be 'by_request' or 'by_sample'") from error
+
+
+def detect_selection_split_mode(split_paths: Iterable[Path]) -> SplitMode:
+    """Detect a single consistent split mode from the selection files written by the split agent."""
+    modes: set[SplitMode] = set()
+    for split_path in sorted(split_paths):
+        request_selection = split_path / _REQUEST_SELECTION
+        sample_selection = split_path / _SAMPLE_SELECTION
+        has_request = request_selection.exists() or request_selection.is_symlink()
+        has_sample = sample_selection.exists() or sample_selection.is_symlink()
+        if has_request and has_sample:
+            raise ValueError(
+                f"{split_path}: write only one of {_REQUEST_SELECTION} or {_SAMPLE_SELECTION}, not both"
+            )
+        if not has_request and not has_sample:
+            raise ValueError(f"{split_path}: write either {_REQUEST_SELECTION} or {_SAMPLE_SELECTION}")
+        modes.add(SplitMode.BY_REQUEST if has_request else SplitMode.BY_SAMPLE)
+    if len(modes) != 1:
+        raise ValueError(
+            f"All split folders must use the same selection file: either {_REQUEST_SELECTION} or {_SAMPLE_SELECTION}"
+        )
+    return next(iter(modes))
 
 
 def request_selection_instructions(train_split_path: Path) -> str:
@@ -55,6 +79,30 @@ def sample_selection_instructions(train_split_path: Path) -> str:
     return (
         f"For each new split, write {_SAMPLE_SELECTION} in its folder as a nonempty JSON array "
         f"of unique reference sample IDs from {reference_manifest}. "
+        "Agentomics writes the final manifests."
+    )
+
+
+def flexible_selection_instructions(train_split_path: Path, *, mini_train_only: bool) -> str:
+    request_manifest = train_split_path / INPUT_DIR_NAME / REQUESTS_FILE_NAME
+    reference_manifest = train_split_path / REFERENCES_FILE_NAME
+    if mini_train_only:
+        return (
+            f"Write either {_REQUEST_SELECTION} (a nonempty JSON array of unique request IDs from {request_manifest}) "
+            f"or {_SAMPLE_SELECTION} (a nonempty JSON array of unique reference sample IDs from {reference_manifest}) "
+            "in the new split folder, matching whether train and validation are split by request or by sample. "
+            "Agentomics writes the final manifests."
+        )
+    return (
+        "Choose one split mode based on dataset_description.md and the dataset layout "
+        "(do not switch modes just to make validation easier), and use the same selection file "
+        f"in every new split folder (never mix {_REQUEST_SELECTION} and {_SAMPLE_SELECTION}):\n"
+        f"- By request: write {_REQUEST_SELECTION} in each new split folder as a nonempty JSON array "
+        f"of unique request IDs from {request_manifest}, partitioning the original request IDs into "
+        "disjoint train and validation sets and selecting mini_train from the new train split.\n"
+        f"- By sample: write {_SAMPLE_SELECTION} in each new split folder as a nonempty JSON array "
+        f"of unique reference sample IDs from {reference_manifest}, partitioning the original reference sample IDs "
+        "into disjoint train and validation sets and selecting mini_train from the new train split.\n"
         "Agentomics writes the final manifests."
     )
 
@@ -88,6 +136,15 @@ class GenerationSplit:
     directory: Path
     requests: dict[str, GenerationRequest]
     references: dict[str, ManifestRecord]
+
+
+def infer_split_mode(train_split: GenerationSplit, validation_split: GenerationSplit) -> SplitMode:
+    """Infer split mode from whether train and validation share any request IDs."""
+    return (
+        SplitMode.BY_SAMPLE
+        if train_split.requests.keys() & validation_split.requests.keys()
+        else SplitMode.BY_REQUEST
+    )
 
 
 def read_generation_requests(input_dir: Path) -> dict[str, GenerationRequest]:

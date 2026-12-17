@@ -258,10 +258,13 @@ For inline text outputs, `metadata.json` can select the `exact_match` scorer as 
   evaluates generated 1D numeric vectors (inline JSON arrays or `.npy` files)
   against the reference distribution per request and macro-averages across
   requests; it requires at least 2 references and `output_count >= 2` per request.
-- `split_mode` (optional, defaults to `by_request`) selects the split unit.
-  Use `by_request` to hold out entire requests across train and validation, or
-  `by_sample` to partition reference samples across train and validation while
-  sharing requests with identical inputs and conditions.
+- `split_mode` (optional) selects the split unit: `by_request` holds out entire
+  requests across train and validation, while `by_sample` partitions reference
+  samples across train and validation while sharing requests with identical
+  inputs and conditions. When omitted, Agentomics infers `by_sample` if a
+  provided `validation/` split shares any request IDs with `train/` (and
+  `by_request` otherwise), or lets the split agent choose one mode consistently
+  across all split folders when creating the split.
 - `distribution_scale` (for `distribution` scorer) sets the positive RBF kernel
   bandwidth scale for `MMD`. When a `validation/` split is provided, Agentomics
   calibrates it automatically from within-request distances in `train/` if omitted;

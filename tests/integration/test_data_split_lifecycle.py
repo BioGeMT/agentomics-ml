@@ -608,3 +608,85 @@ def test_by_sample_generation_split_rejects_underpopulated_mini_train_and_materi
     assert set(train_split.references) == {"s0", "s1", "s2", "s3"}
     assert set(val_split.references) == {"s4", "s5"}
     assert set(mini_split.references) == {"s0", "s1"}
+
+
+def test_omitted_split_mode_rejects_mixed_selection_files_then_materializes_and_reuses_sample_split(
+    config_factory: Callable[..., Config],
+    tmp_path: Path,
+):
+    source_dir = tmp_path / "datasets" / "unconditional_auto_mode"
+    input_dir = source_dir / "train" / "input"
+    input_dir.mkdir(parents=True)
+    write_manifest(input_dir / "requests.jsonl", [GenerationRequest(id="u", output_count=2)])
+    write_manifest(
+        source_dir / "train" / "references.jsonl",
+        [ManifestRecord(id=f"s{i}", request_id="u", value=[float(i), float(i) * 0.5]) for i in range(6)],
+    )
+    (source_dir / "metadata.json").write_text(
+        json.dumps({
+            "task_type": "generation",
+            "task_metadata": {
+                "scorer": "distribution",
+                "output_count": 2,
+                "distribution_scale": 1.0,
+            },
+        }),
+        encoding="utf-8",
+    )
+    prepared_dir = tmp_path / "prepared" / source_dir.name
+    metadata = prepare_dataset(source_dir=source_dir, destination_dir=prepared_dir)
+    assert "split_mode" not in metadata["task_metadata"]
+    config = config_factory(
+        dataset=prepared_dir.name,
+        datasets_dir=str(prepared_dir.parent),
+        task_type=metadata["task_type"],
+        task_metadata=metadata["task_metadata"],
+        input_structure=metadata["input_structure"],
+        val_metric="MMD",
+        split_allowed_iterations=2,
+    )
+    initialize_run(config, metadata)
+    prepare_iteration_workspace(config, iteration=0)
+    step_dir = config.current_step_dir
+
+    # First attempt mixes request_ids.json and sample_ids.json across split folders -> ModelRetry.
+    def first_attempt() -> None:
+        for split_name in ("train", "validation", "mini_train"):
+            (step_dir / split_name).mkdir(exist_ok=True)
+        (step_dir / "train" / "request_ids.json").write_text(json.dumps(["u"]), encoding="utf-8")
+        (step_dir / "validation" / "sample_ids.json").write_text(json.dumps(["s4", "s5"]), encoding="utf-8")
+        (step_dir / "mini_train" / "sample_ids.json").write_text(json.dumps(["s0", "s1"]), encoding="utf-8")
+
+    # Second attempt removes the stray request_ids.json and uses sample_ids.json everywhere.
+    def second_attempt() -> None:
+        (step_dir / "train" / "request_ids.json").unlink()
+        (step_dir / "train" / "sample_ids.json").write_text(json.dumps(["s0", "s1", "s2", "s3"]), encoding="utf-8")
+
+    output = _run_split_step(
+        config,
+        model=_create_model_writing_files_then_calling_output_tool(
+            [first_attempt, second_attempt],
+            _split_output(train_and_validation_dir=step_dir, mini_train_dir=step_dir),
+        ),
+    )
+
+    split_dir = config.splits_dir / "split_0"
+    assert output.split_changed
+    assert set(read_generation_split(split_dir / "train").references) == {"s0", "s1", "s2", "s3"}
+    assert set(read_generation_split(split_dir / "validation").references) == {"s4", "s5"}
+    assert set(read_generation_split(split_dir / "mini_train").references) == {"s0", "s1"}
+
+    # Reusing the materialized by_sample split in iteration 1 must validate cleanly with split_mode omitted.
+    update_current_iteration_state(config, status="success", ended_at=time.time())
+    archive_current_iteration(config, iteration=0)
+    prepare_iteration_workspace(config, iteration=1)
+    reused_output = _run_split_step(
+        config,
+        model=create_model_calling_output_tool(
+            _split_output(train_and_validation_dir=split_dir, mini_train_dir=split_dir)
+        ),
+        iteration=1,
+    )
+    assert not reused_output.split_changed
+    assert reused_output.split_version == 0
+    assert reused_output.train_path == str(split_dir / "train")
