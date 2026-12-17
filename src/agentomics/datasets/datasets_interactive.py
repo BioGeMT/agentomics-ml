@@ -2,18 +2,15 @@ import json
 import sys
 from pathlib import Path
 
-import pandas as pd
 from rich.console import Console
 from rich.table import Table
 
 from agentomics.datasets.data_contract import (
-    LABEL_COLUMN_NAME,
-    LABELS_FILE_NAME,
     METADATA_FILE_NAME,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
 )
-from agentomics.utils.ml_tasks import get_task_names
+from agentomics.utils.ml_tasks import MLTask, get_task, get_tasks
 from agentomics.utils.user_input import get_user_input_for_int
 
 console = Console()
@@ -23,34 +20,32 @@ def _get_single_dataset_info(dataset_dir: Path) -> dict | None:
         return None
 
     base = {"name": dataset_dir.name, "path": dataset_dir}
-    train_labels_path = dataset_dir / TRAIN_SPLIT / LABELS_FILE_NAME
-    validation_labels_path = dataset_dir / VALIDATION_SPLIT / LABELS_FILE_NAME
-    try:
-        train_rows = len(pd.read_csv(train_labels_path)) if train_labels_path.is_file() else None
-        validation_rows = len(pd.read_csv(validation_labels_path)) if validation_labels_path.is_file() else None
-    except Exception as exc:
-        return {**base, "status": f"Invalid labels.csv: {exc}"}
-
     metadata_path = dataset_dir / METADATA_FILE_NAME
-    if not metadata_path.is_file():
-        return {
-            **base,
-            "train_rows": train_rows,
-            "validation_rows": validation_rows,
-            "status": "Unprepared",
-        }
-
     try:
-        metadata = json.loads(metadata_path.read_text())
-        status = "Prepared" if metadata.get("prepared") is True else "Unprepared"
-        return {
-            **base,
-            "train_rows": train_rows,
-            "validation_rows": validation_rows,
-            "status": status,
-        }
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else {}
+        task_type = metadata.get("task_type")
+        task = get_task(task_type) if task_type is not None else next(iter(_matching_tasks(dataset_dir / TRAIN_SPLIT)), None)
     except Exception as exc:
         return {**base, "status": f"Invalid metadata.json: {exc}"}
+
+    try:
+        train_rows, validation_rows = (
+            task.count_split_samples(dataset_dir / split) if task is not None and (dataset_dir / split).is_dir() else None
+            for split in (TRAIN_SPLIT, VALIDATION_SPLIT)
+        )
+    except Exception as exc:
+        return {**base, "status": f"Invalid dataset records: {exc}"}
+
+    return {
+        **base,
+        "train_rows": train_rows,
+        "validation_rows": validation_rows,
+        "status": "Prepared" if metadata.get("prepared") is True else "Unprepared",
+    }
+
+
+def _matching_tasks(train_split: Path) -> list[MLTask]:
+    return [task for task in get_tasks() if (train_split / task.reference_filename).is_file()]
 
 def get_all_datasets_info(datasets_dir: Path) -> list[dict]:
     if not datasets_dir.exists():
@@ -112,8 +107,12 @@ def interactive_dataset_selection(datasets: list[dict]) -> str | None:
     console.print(f"[cyan]Selected: {selected_dataset}[/cyan]")
     return selected_dataset
 
-def select_task_type(train_labels: pd.DataFrame, interactive=False):
-    task_names = get_task_names()
+def select_task_type(train_split: Path, interactive=False) -> str:
+    tasks = _matching_tasks(train_split)
+    if not tasks:
+        expected_files = ", ".join(f"{task.reference_filename} ({task.name})" for task in get_tasks())
+        raise ValueError(f"{train_split} contains none of the reference files of the task types: {expected_files}.")
+    task_names = [task.name for task in tasks]
     if not interactive or not sys.stdin.isatty():
         raise ValueError(
             "Task type is required for non-interactive terminals. "
@@ -121,7 +120,9 @@ def select_task_type(train_labels: pd.DataFrame, interactive=False):
             f"Available task types: {', '.join(task_names)}."
         )
 
-    print_label_summary(train_labels)
+    for summary in dict.fromkeys(task.summarize_references(train_split) for task in tasks):
+        if summary:
+            print(f"\n{summary}")
     print("Action needed: Select the task type for this dataset.")
     print('Tip: Add "task_type" to your metadata.json to skip this prompt in the future.')
 
@@ -154,28 +155,3 @@ def select_csv_label_column(columns) -> str:
         print(f"Column '{label_column}' not found. Please enter one of: {', '.join(column_options)}")
 
 
-def print_label_summary(labels_df: pd.DataFrame) -> None:
-    label_values = labels_df[LABEL_COLUMN_NAME]
-    unique_values = label_values.unique()
-    unique_preview = _format_unique_values_preview(unique_values)
-    print(
-        "\nLabel summary\n"
-        f"- Column: {LABEL_COLUMN_NAME} ({label_values.dtype})\n"
-        f"- Rows: {len(labels_df):,}\n"
-        f"- Unique values: {len(unique_values):,}\n"
-        f"- Unique labels: {unique_preview}"
-    )
-
-def _format_unique_values_preview(values, limit=20):
-    preview = _format_preview_values(values[:limit])
-    if len(values) > limit:
-        return f"{preview}, ..."
-    return preview
-
-def _format_preview_values(values):
-    formatted_values = []
-    for value in values:
-        if hasattr(value, "item"):
-            value = value.item()
-        formatted_values.append(repr(value))
-    return ", ".join(formatted_values)

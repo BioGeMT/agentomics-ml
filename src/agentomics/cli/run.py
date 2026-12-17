@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 
 from agentomics.cli.docker_utils import (
     build_development_image,
+    build_public_dataset_entry_mounts,
     create_parser,
     docker_environment_arguments,
     run_python_in_docker,
@@ -26,6 +27,7 @@ from agentomics.runtime.read_write_utils import load_config_from_run_dir
 from agentomics.runtime.filesystem import remove_path
 from agentomics.utils.agent_id import create_agent_id
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 
 
 DEFAULT_DATASETS_DIRECTORY = Path("datasets")
@@ -35,15 +37,6 @@ CONTAINER_CODEX_DIRECTORY = PurePosixPath("/mnt/codex-host")
 CONTAINER_DATASETS_DIRECTORY = PurePosixPath("/datasets")
 CONTAINER_FORK_SOURCE_DIRECTORY = PurePosixPath("/fork-source")
 CONTAINER_WORKSPACE_DIRECTORY = PurePosixPath("/workspace")
-PUBLIC_DATASET_ENTRY_NAMES = (
-    "train",
-    "train.csv",
-    "validation",
-    "validation.csv",
-    "supplementary",
-    "metadata.json",
-    "dataset_description.md",
-)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -173,19 +166,9 @@ def build_dataset_mounts(
     if dataset_directory is None:
         return mounts
 
-    for entry_name in PUBLIC_DATASET_ENTRY_NAMES:
-        source_entry = dataset_directory / entry_name
-        if not source_entry.exists():
-            continue
-        if source_entry.is_symlink():
-            raise ValueError(
-                f"Dataset entries may not be symlinks: {source_entry}"
-            )
-        mounts.append(
-            f"type=bind,src={source_entry.resolve()},"
-            f"dst={CONTAINER_DATASETS_DIRECTORY / dataset_directory.name / entry_name},"
-            "readonly"
-        )
+    mounts.extend(build_public_dataset_entry_mounts(
+        dataset_directory, CONTAINER_DATASETS_DIRECTORY / dataset_directory.name,
+    ))
     return mounts
 
 
@@ -257,6 +240,8 @@ def _run_inference_on_test_input(
     test_input: Path,
 ) -> int:
     print(f"Evaluating the best iteration on {test_input.name}: {test_input}")
+    config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME)
+    prediction_filename = get_task(config.task_type).evaluation_filename(test_input.name)
     return run_inference_in_docker(
         argparse.Namespace(
             image=image,
@@ -265,7 +250,7 @@ def _run_inference_on_test_input(
             output=(
                 workspace_directory
                 / Config.BEST_ITERATION_SNAPSHOT_DIRNAME
-                / f"eval_predictions_{test_input.name}.csv"
+                / prediction_filename
             ),
             label_col=None,
             iteration_dir=Path(Config.BEST_ITERATION_SNAPSHOT_DIRNAME),
@@ -275,6 +260,7 @@ def _run_inference_on_test_input(
             wandb_prefix=test_input.name,
         ),
         extra_docker_arguments=tuple(_workspace_label_arguments(workspace_directory)),
+        require_evaluation=True,
     )
 
 
@@ -429,12 +415,14 @@ def main() -> int:
                     agent_id,
                 )
             if Config.has_best_snapshot(workspace_directory):
+                config = load_config_from_run_dir(workspace_directory / Config.RUN_DIRNAME)
+                prediction_filename = get_task(config.task_type).prediction_filename
                 print(f"\nRun complete. Results saved to: {workspace_directory}")
                 print(f"Reports: {workspace_directory / 'reports'}")
                 print(
                     "To run inference, use: "
                     f"agentomics-inference --agent-dir {workspace_directory} "
-                    "--input <input> --output <predictions.csv>"
+                    f"--input <input> --output {prediction_filename}"
                 )
         return exit_code
     finally:

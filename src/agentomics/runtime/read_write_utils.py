@@ -77,21 +77,30 @@ def archive_current_iteration(config: Config, iteration: int) -> None:
     current_iteration_dir.replace(archived_iteration_dir)
     chown_tree_to_root(archived_iteration_dir)
 
+def list_iteration_directories(run_directory: Path) -> list[Path]:
+    """Return the archived iteration folders of a run folder, in iteration order."""
+    return sorted(
+        (
+            path
+            for path in run_directory.glob(f"{Config.ITERATION_DIR_PREFIX}*")
+            if path.is_dir() and path.name.removeprefix(Config.ITERATION_DIR_PREFIX).isdigit()
+        ),
+        key=lambda path: int(path.name.removeprefix(Config.ITERATION_DIR_PREFIX)),
+    )
+
+def iteration_output_path(output: Path, iteration_directory: Path, prediction_filename: str) -> Path:
+    """Return where `--all-iterations` inference writes the predictions of one iteration."""
+    return output.parent / f"{iteration_directory.name}_{prediction_filename}"
+
 def get_archived_iterations(
     config: Config,
     only_successful: bool = False,
 ) -> list[int]:
-    archived_iterations: list[int] = []
-    for child in config.run_dir.iterdir():
-        if not child.is_dir() or not child.name.startswith(Config.ITERATION_DIR_PREFIX):
-            continue
-        suffix = child.name.removeprefix(Config.ITERATION_DIR_PREFIX)
-        if not suffix.isdigit():
-            continue
-        if only_successful and load_iteration_state(child).get("status") != "success":
-            continue
-        archived_iterations.append(int(suffix))
-    return sorted(archived_iterations)
+    return [
+        int(directory.name.removeprefix(Config.ITERATION_DIR_PREFIX))
+        for directory in list_iteration_directories(config.run_dir)
+        if not only_successful or load_iteration_state(directory).get("status") == "success"
+    ]
 
 def get_next_iteration_index(config: Config) -> int:
     archived_iterations = get_archived_iterations(config)

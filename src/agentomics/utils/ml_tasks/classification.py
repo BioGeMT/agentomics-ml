@@ -12,10 +12,10 @@ from agentomics.datasets.data_contract import (
 )
 from agentomics.datasets.label_processing import merge_labels_and_preds
 from agentomics.utils.metrics import Metric
-from agentomics.utils.ml_tasks.base import MLTask
+from agentomics.utils.ml_tasks.base import TabularMLTask
 
 
-class ClassificationTask(MLTask):
+class ClassificationTask(TabularMLTask):
     name = "classification"
     MINI_TRAIN_SAMPLES_PER_CLASS = 100
     PROBABILITY_COLUMN_PREFIX = "probability_"
@@ -172,17 +172,17 @@ class ClassificationTask(MLTask):
             f"- '{self.PROBABILITY_COLUMN_PREFIX}{class_id}': probability for class {class_id} (float)"
             for class_id in sorted(metadata["label_to_scalar"].values())
         )
-        return ("A csv with columns:\n- 'id': the input sample id\n"
+        return (f"A csv with columns:\n- 'id': {self.ID_COLUMN_DESCRIPTION}\n"
                 f"- 'prediction': the predicted class (int)\n{probability_columns}")
 
-    def get_plot_data(
-        self, labeled: pd.DataFrame, predictions: pd.DataFrame, metadata: dict,
+    def get_plot_series(
+        self, labels: pd.DataFrame, predictions: pd.DataFrame, task_metadata: dict,
     ) -> dict[str, tuple[pd.Series, pd.Series]]:
-        mapping = metadata.get("label_to_scalar")
+        mapping = task_metadata.get("label_to_scalar")
         if not mapping:
             raise ValueError("Classification run config must include non-empty 'label_to_scalar'")
         pred_col = f"{self.PROBABILITY_COLUMN_PREFIX}{max(mapping.values())}"
-        values = merge_labels_and_preds(labeled, predictions, NUMERIC_LABEL_COLUMN_NAME, pred_col)
+        values = merge_labels_and_preds(labels, predictions, NUMERIC_LABEL_COLUMN_NAME, pred_col)
         return {"roc": values, "pr": values}
 
 def _sort_class_labels(labels) -> list[str]:

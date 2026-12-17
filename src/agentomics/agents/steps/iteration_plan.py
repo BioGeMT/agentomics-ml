@@ -26,7 +26,6 @@ from agentomics.runtime.step_outputs import load_step_output, load_step_outputs
 from agentomics.runtime.system_resources import get_resources_summary
 from agentomics.tools.tool_registry import get_tool_names
 from agentomics.utils.config import Config
-from agentomics.utils.printing_utils import truncate_float
 
 SUPPLEMENTARY_MAX_TOOL_CALLS = 50
 SUPPLEMENTARY_MAX_CONTEXT_TOKENS = 100_000
@@ -188,7 +187,7 @@ class IterationPlanStep(AgentomicsAgenticStep):
         The iteration agent will have access to the code and steps' outputs from all archived iterations.
         For example if you want to instruct to re-use the same data representation from iteration 5, instruct "Re-use the data representation from iteration 5".
         The data exploration and splitting steps can be instructed to be skipped completely if they're not needed.
-        If any exploration step discovered important id-to-sample information (e.g., how label IDs relate to data in input/, file formats, column semantics) that are not already included in the dataset_knowledge_from_dataset_description_md, include those details in your instructions for relevant downstream steps so the iteration agent doesn't have to re-explore the structure.
+        If any exploration step discovered important id-to-sample information (e.g., how the IDs in a split relate to data in input/, file formats, column semantics) that are not already included in the dataset_knowledge_from_dataset_description_md, include those details in your instructions for relevant downstream steps so the iteration agent doesn't have to re-explore the structure.
         {splitting_info}
 
         You're providing instructions to an LLM agent, never offer that you will take any actions to fix or implement fixes yourself.
@@ -238,10 +237,7 @@ class IterationPlanStep(AgentomicsAgenticStep):
 
         iteration_summaries = ""
         for iteration, record in sorted_iteration_to_records.items():
-            truncated_iteration_metrics = {
-                metric_name: truncate_float(metric_value)
-                for metric_name, metric_value in record["metrics"].items()
-            }
+            iteration_metrics = dict(record["metrics"])
             split_info = self._build_iteration_split_info(
                 iteration=iteration,
                 iteration_to_records=sorted_iteration_to_records,
@@ -259,7 +255,7 @@ class IterationPlanStep(AgentomicsAgenticStep):
                 </steps_outputs>
                 {f"<extra_info>\n{extra_info}\n</extra_info>" if extra_info else ""}
                 <metrics>
-                {truncated_iteration_metrics if truncated_iteration_metrics else "Inference script failed, no metrics available."}
+                {iteration_metrics if iteration_metrics else "Inference script failed, no metrics available."}
                 </metrics>
                 <standing_info>
                 {standing_info}

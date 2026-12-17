@@ -46,18 +46,21 @@ agentomics-inference \
 ## Docker Execution
 
 Docker is the default execution mode. The command mounts the agent directory,
-input, and any supplied artifact directory read-only. The output directory is
-mounted writable:
+the `input/` folder of the input, and any supplied artifact directory
+read-only, and the output directory writable. The inference script never sees
+the labels: when the input has labels, a second container computes the metrics.
+Keep a labels file outside `--agent-dir`, `--artifacts-dir` and the output
+directory, so that the inference script cannot read it:
 
 ```bash
 agentomics-inference \
   --agent-dir outputs/my_run_1 \
   --input data/new.csv \
-  --output data/predictions.csv \
+  --output predictions/predictions.csv \
   --label-col label
 ```
 
-Predictions (and metrics, when `--label-col` is set) appear in `./data`. Add
+Predictions (and metrics, when `--label-col` is set) appear in `./predictions`. Add
 `--cpu-only` to run without GPU access. The model environment is restored inside
 the container from `runtime_info/environment.tar.gz`, or rebuilt from
 `runtime_info/environment.yml` when no usable archive is available.
@@ -89,6 +92,13 @@ new_samples/
 │   └── data.csv      # feature files (same top-level structure as training)
 └── labels.csv        # optional (id,label or id,numeric_label) -> enables metrics
 ```
+
+For a generation run, `--input` is a split folder with
+`input/requests.jsonl` and, for metrics, `references.jsonl` (see
+[Generation Datasets](datasets.md#generation-datasets)),
+and the predictions are written as JSON Lines. File-backed prediction records
+contain a `path` relative to the output manifest. Keep the payload directory
+alongside the manifest when moving or saving the results.
 
 For both shapes, `input/` must match the training split's top-level structure and
 carry the sample IDs the generated `inference.py` expects (a CSV without an `id`

@@ -5,6 +5,8 @@ dependencies:
   - python==3.12
   - conda-pack==0.9.1
   - pandas==2.3.1
+  - jsonschema==4.26.0
+  - referencing==0.37.0
   - matplotlib==3.8.4
   - pydantic-ai==2.66.0
   - markdownify==1.2.3

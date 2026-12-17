@@ -60,7 +60,7 @@ def restore_workspace_ownership(root: Path, image: str, environment: dict[str, s
             raise RuntimeError(f"Cannot remove cleanup container: {result.stderr}")
 
 
-def scripted_run_arguments(dataset: Path, workspace: Path, model: str) -> list[str]:
+def scripted_run_arguments(dataset: Path, workspace: Path, model: str, *, val_metric: str = "ACC") -> list[str]:
     """Build the common real-CLI arguments for a scripted workflow."""
     return [
         "--dataset", dataset.name,
@@ -70,7 +70,7 @@ def scripted_run_arguments(dataset: Path, workspace: Path, model: str) -> list[s
         "--model", model,
         "--iteration-plan-model", "scripted-plan",
         "--iterations", "1",
-        "--val-metric", "ACC",
+        "--val-metric", val_metric,
         "--run-python-timeout", "60",
         "--disable-training-reporting",
     ]

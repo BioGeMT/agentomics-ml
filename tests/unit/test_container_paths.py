@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from agentomics.cli import inference, retrain, run
+from agentomics.runtime.read_write_utils import save_config_to_file
 
 
 def test_agent_container_gets_its_paths_with_forward_slashes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
@@ -29,11 +30,14 @@ def test_agent_container_gets_its_paths_with_forward_slashes(tmp_path: pathlib.P
     assert any(",dst=/datasets/toy/train.csv," in mount for mount in agent_container["mounts"])
 
 
-def test_inference_passes_the_iteration_folder_with_forward_slashes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+def test_inference_passes_the_iteration_folder_with_forward_slashes(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, config_factory,
+):
     calls: list[dict] = []
     monkeypatch.setattr(inference, "run_python_in_docker", lambda **kwargs: calls.append(kwargs) or 0)
-    (tmp_path / "agent").mkdir()
-    (tmp_path / "input.csv").touch()
+    config = config_factory(workspace_dir=str(tmp_path / "agent"))
+    save_config_to_file(config)
+    (tmp_path / "input.csv").write_text("id,feature\n1,0\n", encoding="utf-8")
     arguments = argparse.Namespace(
         image="image",
         agent_dir=tmp_path / "agent",
@@ -47,7 +51,7 @@ def test_inference_passes_the_iteration_folder_with_forward_slashes(tmp_path: pa
         wandb_prefix=None,
     )
 
-    inference.run_inference_in_docker(arguments)
+    assert inference.run_inference_in_docker(arguments) == 0
 
     python_arguments = calls[0]["python_arguments"]
     assert python_arguments[python_arguments.index("--iteration-dir") + 1] == "run/iteration_1"

@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from agentomics.runtime.filesystem import validate_symlinks_targets_in
+
 TRAIN_SPLIT = "train"
 VALIDATION_SPLIT = "validation"
 TEST_SPLIT_PREFIX = "test"
@@ -68,37 +70,6 @@ def validate_public_dataset_entries(dataset_dir: Path) -> None:
             f"whose names start with '{TEST_SPLIT_PREFIX}'."
         )
 
-def validate_splits(split_paths: dict[str, Path], expected_input_structure: list[str]) -> None:
-    """Validates selected split folders against the full dataset contract."""
-    for split_name, split_path in split_paths.items():
-        _validate_split_folder(split_path, split_name, expected_input_structure)
-
-def _validate_split_folder(
-    split_path: Path,
-    split_name: str,
-    expected_input_structure: list[str],
-) -> None:
-    """
-    Validates one split folder against the dataset contract.
-
-    Each split must contain exactly input/ and labels.csv. The input/ interface
-    must match the expected structure (recorded from train/input/ at preparation time).
-    """
-    split_path = Path(split_path)
-    if not split_path.is_dir():
-        raise ValueError(f"Split folder must exist and be a directory: {split_path}")
-
-    input_path = split_path / INPUT_DIR_NAME
-    labels_path = split_path / LABELS_FILE_NAME
-    if not input_path.is_dir() or not labels_path.is_file():
-        raise ValueError(
-            f"{split_name} split folder must contain input/ and labels.csv: {split_path}"
-        )
-
-    validate_split_entries(split_path, split_name)
-    validate_and_read_labels(labels_path, NUMERIC_LABEL_COLUMN_NAME, require_numeric_values=True)
-    _validate_input_structure(input_path, expected_input_structure)
-
 def _format_input_structure_mismatch(input_dir: Path, entries: list[str]) -> list[str]:
     formatted_entries = []
     for entry in entries[:10]:
@@ -110,7 +81,7 @@ def _format_input_structure_mismatch(input_dir: Path, entries: list[str]) -> lis
     return formatted_entries
 
 
-def _validate_input_structure(input_dir: Path, expected_structure: list[str]) -> None:
+def validate_input_structure(input_dir: Path, expected_structure: list[str]) -> None:
     actual = record_input_dir_structure(input_dir)
     if actual == expected_structure:
         return
@@ -198,3 +169,25 @@ def validate_and_read_labels(
             )
 
     return df
+
+def validate_generated_split(split_path: Path, dataset_dir: Path) -> None:
+    """Check that a split the agent wrote links to the dataset files instead of copying them."""
+    validate_symlinks_targets_in(split_path, dataset_dir)
+
+    dataset_train_input = dataset_dir / TRAIN_SPLIT / INPUT_DIR_NAME
+    split_input = split_path / INPUT_DIR_NAME
+    copied_files = []
+    for path in split_input.rglob("*"):
+        if path.is_symlink() or path.is_dir():
+            continue
+        # Assumes split mirrors the original structure.
+        # If the agent reorganized files, original.is_file() is False and we skip — no false positives but could have some false negatives.
+        original = dataset_train_input / path.relative_to(split_input)
+        if original.is_file() and path.stat().st_size == original.stat().st_size:
+            copied_files.append(path)
+    if copied_files:
+        names = [str(c.relative_to(split_path)) for c in copied_files[:10]]
+        raise ValueError(
+            f"Files in {split_path.name}/input/ that exist unchanged in the source dataset "
+            f"must be symbolic links, not copies. Up to first 10: {names}"
+        )

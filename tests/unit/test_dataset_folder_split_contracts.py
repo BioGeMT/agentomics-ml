@@ -36,6 +36,57 @@ def test_dataset_listing_counts_folder_labels_instead_of_stale_metadata(
     assert info["validation_rows"] == 2
 
 
+@pytest.mark.parametrize("task_type", ["classification", "regression", None])
+def test_dataset_listing_counts_tabular_labels_with_an_auxiliary_requests_file(tmp_path: Path, task_type: str | None):
+    dataset = tmp_path / "tabular"
+    input_dir = dataset / "train/input"
+    input_dir.mkdir(parents=True)
+    (input_dir / "requests.jsonl").write_text('{"feature": 42}\n', encoding="utf-8")
+    (dataset / "train/labels.csv").write_text("id,label\na,1\nb,2\n", encoding="utf-8")
+    if task_type is not None:
+        (dataset / "metadata.json").write_text(json.dumps({"task_type": task_type}), encoding="utf-8")
+
+    [info] = get_all_datasets_info(tmp_path)
+
+    assert info["status"] == "Unprepared"
+    assert info["train_rows"] == 2
+
+
+def test_dataset_listing_counts_requests_for_declared_generation_task(tmp_path: Path):
+    dataset = tmp_path / "generation"
+    input_dir = dataset / "train/input"
+    input_dir.mkdir(parents=True)
+    (input_dir / "requests.jsonl").write_text('{"id": "a", "input": {"value": 42}}\n', encoding="utf-8")
+    (dataset / "train/labels.csv").write_text("id,label\na,1\nb,2\n", encoding="utf-8")
+    (dataset / "metadata.json").write_text('{"task_type": "generation"}', encoding="utf-8")
+
+    [info] = get_all_datasets_info(tmp_path)
+
+    assert info["status"] == "Unprepared"
+    assert info["train_rows"] == 1
+
+
+def test_interactive_preparation_of_labels_does_not_accept_generation(
+    default_dataset_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    (default_dataset_dir / "metadata.json").unlink()
+    answers = iter(["generation", "classification"])
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    metadata = prepare_dataset(
+        source_dir=default_dataset_dir,
+        destination_dir=tmp_path / "prepared",
+        positive_class="positive",
+        negative_class="negative",
+        interactive=True,
+    )
+
+    assert metadata["task_type"] == "classification"
+
+
 def test_preparation_rejects_non_numeric_regression_labels(
     default_dataset_dir: Path,
     tmp_path: Path,

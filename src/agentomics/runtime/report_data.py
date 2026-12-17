@@ -5,17 +5,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
-import pandas as pd
-
 from agentomics.agents.steps.validation_evaluation import ValidationEvaluationStep
 from agentomics.datasets.data_contract import (
-    LABELS_FILE_NAME,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
 )
 from agentomics.runtime.read_write_utils import load_best_iteration_snapshot_iteration
 from agentomics.runtime.step_outputs import load_step_output
 from agentomics.utils.config import Config
+from agentomics.utils.ml_tasks import get_task
 
 
 @dataclass(frozen=True)
@@ -38,8 +36,8 @@ class RunMeta:
 @dataclass
 class SplitArtifacts:
     split_name: str
-    labeled_csv: Optional[Path]
-    preds_csv: Optional[Path]
+    reference_path: Optional[Path]
+    predictions_path: Path
     metrics: Dict[str, float]
 
 
@@ -101,14 +99,15 @@ def load_dataset_meta_from_config(config: Config) -> DatasetMeta:
     )
 
 
-def _find_versioned_split_labels(
+def _find_versioned_split_references(
     config: Config,
     split_name: str,
     split_version: int | None,
 ) -> Optional[Path]:
     if split_version is None:
         return None
-    candidate = config.splits_dir / f"split_{split_version}" / split_name / LABELS_FILE_NAME
+    reference_filename = get_task(config.task_type).reference_filename
+    candidate = config.splits_dir / f"split_{split_version}" / split_name / reference_filename
     return candidate if candidate.exists() else None
 
 
@@ -122,16 +121,17 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
 
     data_split_output = load_step_output(config, "data_split", iter_dir)
     split_version = getattr(data_split_output, "split_version", None)
-    train_csv = _find_versioned_split_labels(config, TRAIN_SPLIT, split_version)
-    val_csv = _find_versioned_split_labels(config, VALIDATION_SPLIT, split_version)
+    train_references = _find_versioned_split_references(config, TRAIN_SPLIT, split_version)
+    val_references = _find_versioned_split_references(config, VALIDATION_SPLIT, split_version)
 
     validation_evaluation_dir = iter_dir / ValidationEvaluationStep.step_id
-    train_preds = validation_evaluation_dir / "eval_predictions_train.csv"
-    val_preds = validation_evaluation_dir / "eval_predictions_validation.csv"
+    task = get_task(config.task_type)
+    train_preds = validation_evaluation_dir / task.evaluation_filename(TRAIN_SPLIT)
+    val_preds = validation_evaluation_dir / task.evaluation_filename(VALIDATION_SPLIT)
 
     splits = [
-        SplitArtifacts("train", train_csv, train_preds, get_split_metrics(validation_metrics, "train")),
-        SplitArtifacts("validation", val_csv, val_preds, get_split_metrics(validation_metrics, "validation")),
+        SplitArtifacts("train", train_references, train_preds, get_split_metrics(validation_metrics, "train")),
+        SplitArtifacts("validation", val_references, val_preds, get_split_metrics(validation_metrics, "validation")),
     ]
 
     best_iter = load_best_iteration_snapshot_iteration(config)
@@ -141,12 +141,11 @@ def gather_iteration_inputs(config: Config, iteration: int) -> IterationInputs:
         ):
             predictions_stem = test_metrics_path.name.removesuffix(".metrics.json")
             split_name = predictions_stem.removeprefix("eval_predictions_")
-            test_preds = config.best_iteration_snapshot_dir / f"{predictions_stem}.csv"
-            test_labeled = config.best_iteration_snapshot_dir / f"{predictions_stem}.numeric_labels.csv"
+            test_preds = config.best_iteration_snapshot_dir / task.evaluation_filename(split_name)
             splits.append(
                 SplitArtifacts(
                     split_name,
-                    test_labeled,
+                    task.saved_reference_path(test_preds),
                     test_preds,
                     load_saved_metrics(test_metrics_path),
                 )

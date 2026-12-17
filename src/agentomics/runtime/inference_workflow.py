@@ -7,52 +7,33 @@ import tempfile
 from argparse import Namespace
 from pathlib import Path
 
-from agentomics.datasets.csv_converter import convert_inference_csv
-from agentomics.datasets.data_contract import INPUT_DIR_NAME, LABELS_FILE_NAME
+from agentomics.datasets.data_contract import INPUT_DIR_NAME
 from agentomics.runtime.conda_utils import restore_iteration_environment
-from agentomics.runtime.evaluate import evaluate_predictions
 from agentomics.runtime.filesystem import (
     resolve_inference_paths,
     resolve_iteration_root,
     restore_host_ownership,
 )
 from agentomics.runtime.inference_runner import run_inference_script
+from agentomics.runtime.read_write_utils import (
+    iteration_output_path,
+    list_iteration_directories,
+    load_config_from_run_dir_and_reroot,
+)
 from agentomics.utils.config import Config
-
-def prepare_inference_input(
-    input_path: Path,
-    output_split_dir: Path,
-    label_column: str | None = None,
-    id_column: str | None = None,
-) -> Path:
-    input_path = Path(input_path)
-    if input_path.is_dir():
-        if not (input_path / INPUT_DIR_NAME).is_dir():
-            raise FileNotFoundError(
-                f"--input folder must contain {INPUT_DIR_NAME}/: {input_path}"
-            )
-        return input_path
-
-    output_split_dir = Path(output_split_dir)
-    convert_inference_csv(
-        csv_path=input_path,
-        output_split_dir=output_split_dir,
-        label_column=label_column,
-        id_column=id_column,
-    )
-    return output_split_dir
-
-def _compute_metrics(agent_dir: Path, input_split: Path, output_path: Path, wandb_prefix: str | None) -> Path | None:
-    labels_path = input_split / LABELS_FILE_NAME
-    if not labels_path.is_file():
-        return None
-
-    metrics_path = output_path.with_suffix(".metrics.json")
-    print("Computing metrics...")
-    evaluate_predictions(agent_dir, output_path, labels_path, metrics_path, wandb_prefix)
-    return metrics_path
+from agentomics.utils.ml_tasks import get_task
 
 def _run_single_inference(arguments: Namespace) -> None:
+    config = load_config_from_run_dir_and_reroot(arguments.agent_dir / Config.RUN_DIRNAME)
+    task = get_task(config.task_type)
+    # A stale output would pass the checks below when the script writes nothing.
+    task.cleanup_prediction_output(arguments.output)
+    for stale_path in (
+        arguments.output.with_suffix(".metrics.json"),
+        task.saved_reference_path(arguments.output),
+    ):
+        if stale_path is not None:
+            stale_path.unlink(missing_ok=True)
     iteration_root = resolve_iteration_root(arguments.agent_dir, arguments.iteration_dir)
     inference_script = iteration_root / "model_inference" / "inference.py"
     if not inference_script.is_file():
@@ -72,73 +53,75 @@ def _run_single_inference(arguments: Namespace) -> None:
             temporary_root / "model_env",
         )
         print(f"Using temporary model env: {environment_path}")
-        input_split = prepare_inference_input(
-            input_path=arguments.input_path,
-            output_split_dir=temporary_root / "input",
-            label_column=arguments.label_col,
-        )
+        input_split = arguments.input_path
         environment = os.environ.copy()
         if arguments.cpu_only:
             print("Running in CPU-only mode")
             environment["CUDA_VISIBLE_DEVICES"] = ""
 
         print("Running inference")
-        run_inference_script(
-            env_path=environment_path,
-            script_path=inference_script,
-            input_path=input_split / INPUT_DIR_NAME,
-            output_path=arguments.output,
-            artifacts_dir=artifacts_path,
-            check=True,
-            capture_output=False,
-            environment=environment,
-        )
-        if not arguments.output.is_file():
-            raise FileNotFoundError(
-                f"Inference completed without creating the prediction output: {arguments.output}"
+        with task.stage_prediction_output(arguments.output) as staged_output:
+            run_inference_script(
+                env_path=environment_path,
+                script_path=inference_script,
+                input_path=input_split / INPUT_DIR_NAME,
+                output_path=staged_output,
+                artifacts_dir=artifacts_path,
+                check=True,
+                capture_output=False,
+                environment=environment,
             )
+            if not staged_output.is_file():
+                raise FileNotFoundError(
+                    f"Inference completed without creating the prediction output: {arguments.output}"
+                )
+            task.validate_predictions(input_split, staged_output, config.task_metadata)
         print("Inference done")
-        metrics_path = _compute_metrics(arguments.agent_dir, input_split, arguments.output, arguments.wandb_prefix)
         restore_host_ownership(arguments.output)
-        if metrics_path is not None:
-            restore_host_ownership(metrics_path)
+        artifacts_path = task.prediction_artifacts_path(arguments.output)
+        if artifacts_path is not None and artifacts_path.exists():
+            restore_host_ownership(artifacts_path)
 
 def _run_all_iterations(arguments: Namespace) -> None:
     run_directory = arguments.agent_dir / Config.RUN_DIRNAME
     if not run_directory.is_dir():
         raise FileNotFoundError(f"--all-iterations requires {run_directory}, not found")
 
-    iteration_directories = sorted(
-        (
-            path
-            for path in run_directory.glob(f"{Config.ITERATION_DIR_PREFIX}*")
-            if path.is_dir() and path.name.removeprefix(Config.ITERATION_DIR_PREFIX).isdigit()
-        ),
-        key=lambda path: int(path.name.removeprefix(Config.ITERATION_DIR_PREFIX)),
-    )
+    iteration_directories = list_iteration_directories(run_directory)
     if not iteration_directories:
         raise FileNotFoundError(
             f"No {Config.ITERATION_DIR_PREFIX}* directories found under {run_directory}"
         )
 
     print(f"Evaluating {len(iteration_directories)} archived iteration(s) on {arguments.input_path}")
+    config = load_config_from_run_dir_and_reroot(run_directory)
+    task = get_task(config.task_type)
+    iteration_outputs = [
+        (iteration_directory, iteration_output_path(arguments.output, iteration_directory, task.prediction_filename))
+        for iteration_directory in iteration_directories
+    ]
+    for _, output_path in iteration_outputs:
+        task.cleanup_prediction_output(output_path)
+
     successful_iterations = 0
     failed_iterations = 0
-    for iteration_directory in iteration_directories:
+    for iteration_directory, output_path in iteration_outputs:
         iteration_name = iteration_directory.name
         print(f"=== {iteration_name} ===")
+        iteration_arguments = Namespace(**vars(arguments))
+        iteration_arguments.iteration_dir = Path(Config.RUN_DIRNAME) / iteration_name
+        iteration_arguments.output = output_path
         try:
-            iteration_arguments = Namespace(**vars(arguments))
-            iteration_arguments.iteration_dir = Path(Config.RUN_DIRNAME) / iteration_name
-            iteration_arguments.output = arguments.output.parent / f"{iteration_name}_predictions.csv"
             _run_single_inference(iteration_arguments)
             successful_iterations += 1
         except Exception as error:
+            if iteration_arguments.output.exists() or iteration_arguments.output.is_symlink():
+                task.cleanup_prediction_output(iteration_arguments.output)
             failed_iterations += 1
             print(f"Warning: Inference failed for {iteration_name}; continuing: {error}", file=sys.stderr)
     print(
         f"All iterations done: {successful_iterations} succeeded, {failed_iterations} failed. "
-        f"Predictions written to {arguments.output.parent}/<iteration>_predictions.csv"
+        f"Predictions written to {arguments.output.parent}/<iteration>_{task.prediction_filename}"
     )
     if successful_iterations == 0:
         raise RuntimeError("Inference failed for every archived iteration")

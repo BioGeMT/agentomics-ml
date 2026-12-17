@@ -152,7 +152,8 @@ dataset, then automatically evaluates the best iteration on it after training.
 
 Agentomics does not infer task type from generic input files. If you do not
 provide `metadata.json`, pass `--task-type classification` or
-`--task-type regression` to `agentomics-run`, or select the task type when
+`--task-type regression` to `agentomics-run` (generation datasets
+always need `metadata.json`, see below), or select the task type when
 prompted in an interactive run. For classification datasets, Agentomics derives
 class IDs from `labels.csv`.
 
@@ -193,6 +194,91 @@ Each ID in `labels.csv` matches the `patient_id` column in the input CSV.
 - Data is already normalized
 - Consider models that handle high-dimensional data
 ```
+
+## Generation Datasets
+
+In a generation dataset, the model generates one or more outputs
+for each request, such as the answer to a question. Each split
+holds the requests in `input/requests.jsonl` and the expected outputs in
+`references.jsonl`, next to `input/`:
+
+```text
+datasets/cogs/
+├── train/
+│   ├── input/
+│   │   └── requests.jsonl
+│   └── references.jsonl
+├── validation/
+├── test/
+├── metadata.json           # Required
+└── dataset_description.md
+```
+
+Each line in `input/requests.jsonl` has a unique string `id`. An optional
+`output_count` overrides the dataset default for that request. Supply an
+`input` to transform a starting sample, a `condition` to guide generation,
+both, or neither for unconditional generation. Each supplied field contains
+exactly one inline JSON `value` or file `path` relative to `input/`.
+Requests cannot have a top-level `value` or `path`.
+
+```jsonl
+{"id": "q1", "output_count": 3}
+{"id": "q2", "condition": {"value": "watercolor"}}
+{"id": "q3", "input": {"path": "images/q3.png"}}
+{"id": "q4", "input": {"path": "images/q4.png"}, "condition": {"value": "watercolor"}}
+```
+
+Each line in `references.jsonl` has its own `id`, a `request_id` and a
+top-level `value` or `path`. Reference files must stay inside the split
+directory and outside `input/`.
+
+```jsonl
+{"id": "ref-4", "request_id": "q4", "path": "targets/q4.png"}
+```
+
+When Agentomics writes a split, it copies only the files referenced by its
+selected requests and references. The model writes `predictions.jsonl` in the
+same form as the references, with one record for each output. Both
+`exact_match` and `output_schema` require inline prediction values.
+
+For inline text outputs, `metadata.json` can select the `exact_match` scorer as follows.
+
+```json
+{
+  "task_type": "generation",
+  "task_metadata": {
+    "scorer": "exact_match",
+    "output_schema": {"type": "string"}
+  }
+}
+```
+
+- `scorer` selects how predictions are scored. `exact_match` scores a request
+  as the fraction of its outputs that equal one of its references. `distribution`
+  evaluates generated 1D numeric vectors (inline JSON arrays or `.npy` files)
+  against the reference distribution per request and macro-averages across
+  requests; it requires at least 2 references and `output_count >= 2` per request.
+- `split_mode` (optional) selects the split unit: `by_request` holds out entire
+  requests across train and validation, while `by_sample` partitions reference
+  samples across train and validation while sharing requests with identical
+  inputs and conditions. When omitted, Agentomics infers `by_sample` if a
+  provided `validation/` split shares any request IDs with `train/` (and
+  `by_request` otherwise), or lets the split agent choose one mode consistently
+  across all split folders when creating the split.
+- `distribution_scale` (for `distribution` scorer) sets the positive RBF kernel
+  bandwidth scale for `MMD`. When a `validation/` split is provided, Agentomics
+  calibrates it automatically from within-request distances in `train/` if omitted;
+  when no `validation/` split is provided, set it explicitly.
+- `output_format` (optional, defaults to `inline`) controls how predictions
+  store their payloads. Use `inline` for JSON values, `file` for paths, or
+  `either` to allow both forms. The selected scorer must support the format.
+- `output_schema` (optional) is a JSON Schema that every inline output value
+  must satisfy. It requires `output_format: "inline"`. References to other
+  schemas must resolve within the schema.
+- `output_count` (optional, default 1) is the number of outputs per request.
+
+`agentomics-download-dataset --dataset cogs` downloads the COGS semantic parsing
+benchmark in this layout.
 
 ## Flat CSV Files
 

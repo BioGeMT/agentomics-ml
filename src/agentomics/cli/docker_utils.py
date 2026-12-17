@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from agentomics.utils.versioning import get_version
 
@@ -14,6 +14,9 @@ from agentomics.utils.versioning import get_version
 DEFAULT_IMAGE = f"biogemt/agentomics:{get_version()}"
 DEVELOPMENT_IMAGE = "agentomics:dev"
 CONTAINER_PYTHON = "/opt/conda/envs/agentomics-env/bin/python"
+PUBLIC_DATASET_ENTRY_NAMES = (
+    "train", "train.csv", "validation", "validation.csv", "supplementary", "metadata.json", "dataset_description.md",
+)
 
 PROXY_ENV_VAR_NAMES = (
     "HTTP_PROXY",
@@ -48,6 +51,19 @@ def resolve_proxy_env_vars() -> dict[str, str]:
             env_vars[upper_name] = value
             env_vars[lower_name] = value
     return env_vars
+
+
+def build_public_dataset_entry_mounts(dataset_directory: Path, destination: PurePosixPath) -> list[str]:
+    """Expose dataset entries available to modeling without mounting held-out splits."""
+    mounts = []
+    for entry_name in PUBLIC_DATASET_ENTRY_NAMES:
+        entry = dataset_directory / entry_name
+        if not entry.exists():
+            continue
+        if entry.is_symlink():
+            raise ValueError(f"Dataset entries may not be symlinks: {entry}")
+        mounts.append(f"type=bind,src={entry.resolve()},dst={destination / entry_name},readonly")
+    return mounts
 
 def _proxy_build_arguments() -> list[str]:
     arguments: list[str] = []

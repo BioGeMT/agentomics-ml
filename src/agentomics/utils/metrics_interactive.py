@@ -23,7 +23,7 @@ def display_metrics_table(task_type=None):
         ]
         boxes.append(Panel(
             "\n".join(lines),
-            title=f"[bold]Metric for {task.name.title()}[/bold]",
+            title=f"[bold]Metric for {task.name.replace('_', ' ').title()}[/bold]",
             border_style="cyan",
         ))
         metrics.extend(names)

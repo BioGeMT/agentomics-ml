@@ -54,6 +54,7 @@ coverage.xml
 /.codex/
 /.logfire/
 /.agents/
+/.scratch/
 
 # Exclude IDE files
 .vscode/

@@ -60,7 +60,7 @@ def test_iteration_inputs_use_labels_from_its_split_version(
     inputs = gather_iteration_inputs(config=config, iteration=0)
 
     labels_by_split = {
-        split.split_name: split.labeled_csv for split in inputs.splits
+        split.split_name: split.reference_path for split in inputs.splits
     }
     assert labels_by_split["train"] == (
         config.splits_dir / "split_1" / "train" / "labels.csv"
@@ -92,7 +92,7 @@ def test_iteration_inputs_include_readable_labels_from_symlinked_splits(
     inputs = gather_iteration_inputs(config=config, iteration=0)
 
     labels_by_split = {
-        split.split_name: split.labeled_csv for split in inputs.splits
+        split.split_name: split.reference_path for split in inputs.splits
     }
     assert "ds-train" in labels_by_split["train"].read_text(encoding="utf-8")
     assert "ds-validation" in labels_by_split["validation"].read_text(
@@ -144,6 +144,6 @@ def test_iteration_inputs_include_test_artifacts_from_best_snapshot(
     inputs = gather_iteration_inputs(config=config, iteration=0)
 
     test_split = next(split for split in inputs.splits if split.split_name == "test")
-    assert test_split.labeled_csv == test_labels
-    assert test_split.preds_csv == test_predictions
+    assert test_split.reference_path == test_labels
+    assert test_split.predictions_path == test_predictions
     assert test_split.metrics == {"ACC": 1.0}
