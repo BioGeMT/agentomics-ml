@@ -71,6 +71,6 @@ class DataProcessingOutput(AgenticStepOutput):
     ))
     metadata_columns: str = Field(description=f"What each column of {DataModuleConfig.SAMPLE_METADATA_FILENAME} other than {ID_COLUMN_NAME} holds")
     summary: str = Field(description=(
-        "Which files in the collected data folder the samples come from, each excluded group with its count and "
+        "Which sources the samples come from, each excluded group with its count and "
         "reason, and what the spec asks for that the collected data folder does not provide"
     ))
