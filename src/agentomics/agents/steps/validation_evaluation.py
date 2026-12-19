@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import traceback
 from pathlib import Path
 
@@ -40,6 +41,10 @@ class ValidationEvaluationStep(AgentomicsStep):
         if validation_metric_key not in new_metrics:
             return False
 
+        new_value = new_metrics[validation_metric_key]
+        if not math.isfinite(new_value):
+            return False
+
         best_iteration = load_best_iteration_snapshot_iteration(config)
         if best_iteration is None:
             return True
@@ -62,7 +67,6 @@ class ValidationEvaluationStep(AgentomicsStep):
         best_metrics = {} if validation_output is None else dict(validation_output.metrics)
         task = get_task(config.task_type)
         higher_is_better = task.metrics()[metric_name].higher_is_better
-        new_value = new_metrics[validation_metric_key]
         best_value = best_metrics[validation_metric_key]
         return new_value > best_value if higher_is_better else new_value < best_value
 
