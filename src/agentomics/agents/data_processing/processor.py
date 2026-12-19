@@ -10,7 +10,13 @@ from pydantic_ai.settings import ModelSettings
 
 from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_processing.capabilities import create_data_processing_capabilities
-from agentomics.agents.data_processing.output import SAMPLE_BUILDING_RULES, SAMPLE_TERMS, DataProcessingOutput
+from agentomics.agents.data_processing.output import (
+    AUTOMATED_CHECKS,
+    REVIEWER_CHECKS,
+    SAMPLE_BUILDING_RULES,
+    SAMPLE_TERMS,
+    DataProcessingOutput,
+)
 from agentomics.agents.data_processing.reviewer import review_processed_data
 from agentomics.agents.steps.base import AgenticStepMixin, AgenticStepOutput, RuntimeStep
 from agentomics.runtime.filesystem import chown_tree_to_root
@@ -36,6 +42,10 @@ The collected data folder holds {DataModuleConfig.FILES_DIRNAME}/ and {DataModul
 the files with their sources). Write and run your code in the work folder.
 
 {SAMPLE_BUILDING_RULES}
+
+Requirements:
+{AUTOMATED_CHECKS}
+{REVIEWER_CHECKS}
 
 When you are done, give your output."""
 

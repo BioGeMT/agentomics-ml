@@ -35,20 +35,18 @@ whether labels agree.
 6. Assign each remaining sample a unique {ID_COLUMN_NAME} and write {DataModuleConfig.SAMPLES_DIRNAME}/ and \
 {DataModuleConfig.SAMPLE_METADATA_FILENAME} in the work folder. Choose a layout that makes it easy to load individual \
 samples and efficient to process the entire dataset.
-7. In summary, report every excluded group with its count and reason.
+7. In summary, report every excluded group with its count and reason."""
 
-Checked automatically by code before review:
-- {DataModuleConfig.SAMPLES_DIRNAME}/ contains only {INPUT_DIR_NAME}/ and {LABELS_FILE_NAME}.
+AUTOMATED_CHECKS = f"""- {DataModuleConfig.SAMPLES_DIRNAME}/ contains only {INPUT_DIR_NAME}/ and {LABELS_FILE_NAME}.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/ exists and contains at least one file.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} is a non-empty CSV with exact columns {ID_COLUMN_NAME} and \
 {LABEL_COLUMN_NAME}, unique non-empty {ID_COLUMN_NAME}s, and non-empty labels: if the spec lists classes, every label \
 must be one of those classes written exactly as in the spec; otherwise every label must be a finite number.
 - {DataModuleConfig.SAMPLE_METADATA_FILENAME} is a CSV with a column {ID_COLUMN_NAME} holding the exact same \
 {ID_COLUMN_NAME}s as {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME}, each once.
-- No symlinks anywhere in the work folder.
+- No symlinks anywhere in the work folder."""
 
-Checked by the reviewer (along with the steps above and the {ID_COLUMN_NAME}-to-input mapping):
-- Use only files from the collected data folder, and search the web only for how to read them. Do not download extra \
+REVIEWER_CHECKS = f"""- Use only files from the collected data folder, and search the web only for how to read them. Do not download extra \
 data or synthesize samples that are not in the collected data folder (including samples for a class that has no data): \
 report what is missing in summary.
 - {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/ holds no labels and nothing derived from the labels.

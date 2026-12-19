@@ -7,7 +7,13 @@ from pydantic_ai.models import Model
 from agentomics.agents.agent_utils import get_timestamped_trace_path
 from agentomics.agents.data_module_review import DataModuleReview, run_data_module_review
 from agentomics.agents.data_processing.capabilities import create_data_processing_review_capabilities
-from agentomics.agents.data_processing.output import SAMPLE_BUILDING_RULES, SAMPLE_TERMS, DataProcessingOutput
+from agentomics.agents.data_processing.output import (
+    AUTOMATED_CHECKS,
+    REVIEWER_CHECKS,
+    SAMPLE_BUILDING_RULES,
+    SAMPLE_TERMS,
+    DataProcessingOutput,
+)
 from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABELS_FILE_NAME
 from agentomics.runtime.processed_data_directory import append_data_processing_review, summarize_processed_labels
 from agentomics.utils.data_module_config import DataModuleConfig
@@ -29,6 +35,12 @@ each sample's inputs and label match the collected data folder or follow from th
 the data. Do not re-check what code already validates.
 
 {SAMPLE_BUILDING_RULES}
+
+Already checked automatically:
+{AUTOMATED_CHECKS}
+
+What you must check (along with the steps above and the {ID_COLUMN_NAME}-to-input mapping):
+{REVIEWER_CHECKS}
 
 Accept when all of these hold and every excluded group has a sound reason. Otherwise list what to fix, each issue \
 with the files or samples it concerns and what to do. Do not reject only because data are few or missing (including a \
