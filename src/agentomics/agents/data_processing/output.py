@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from pydantic import Field
+
+from agentomics.agents.steps.base import AgenticStepOutput
+from agentomics.datasets.data_contract import ID_COLUMN_NAME, INPUT_DIR_NAME, LABEL_COLUMN_NAME, LABELS_FILE_NAME
+from agentomics.utils.data_module_config import DataModuleConfig
+
+# In the prompts of both the processor and the reviewer, so that they use the same terms and rules.
+SAMPLE_TERMS = f"""A sample is one labeled example for the task, identified by a unique {ID_COLUMN_NAME}, with three \
+parts (paths are relative to the work folder):
+- Input data in {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/. No layout is fixed, as long as how an \
+{ID_COLUMN_NAME} maps to its sample's input data is clear. Examples: a row with that {ID_COLUMN_NAME} in a CSV table; \
+rows with that {ID_COLUMN_NAME} across several CSV tables; one or more files named by the {ID_COLUMN_NAME}; files \
+organized in folders.
+- A label in {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME}: taken from the collected data folder, or, where \
+none is recorded, assigned according to the spec and the documented meaning of the data.
+- A row in {DataModuleConfig.SAMPLE_METADATA_FILENAME}."""
+
+SAMPLE_BUILDING_RULES = f"""Steps, in order (logic to follow, not literal code):
+1. Consult {DataModuleConfig.MANIFEST_FILENAME} and the documentation in {DataModuleConfig.FILES_DIRNAME}/ as needed. \
+Sources may need different processing.
+2. Resolve documented redundancy across files and sources: if two files hold the same data (one republishes the other \
+or both come from the same original data), build samples from one and exclude the other. Join complementary \
+information about the same observations when they can be reliably matched.
+3. Construct samples according to the task, inputs and label defined in the spec. Exclude observations with all \
+input values missing or whose label cannot be determined. Retain observations with partially missing inputs without \
+imputing missing values. Convert labels only using documented mappings or unit conversions.
+4. If sources measure the label on different scales or definitions:
+   - a documented conversion aligns scale and meaning -> harmonize them
+   - otherwise -> keep the source whose label definition most closely matches the spec. If equally suitable, \
+prefer the source with more usable samples.
+5. Keep each remaining observation as a separate sample, even when inputs are identical, regardless of \
+whether labels agree.
+6. Assign each remaining sample a unique {ID_COLUMN_NAME} and write {DataModuleConfig.SAMPLES_DIRNAME}/ and \
+{DataModuleConfig.SAMPLE_METADATA_FILENAME} in the work folder. Choose a layout that makes it easy to load individual \
+samples and efficient to process the entire dataset.
+7. In summary, report every excluded group with its count and reason."""
+
+AUTOMATED_CHECKS = f"""- {DataModuleConfig.SAMPLES_DIRNAME}/ contains only {INPUT_DIR_NAME}/ and {LABELS_FILE_NAME}.
+- {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/ exists and contains at least one file.
+- {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} is a non-empty CSV with exact columns {ID_COLUMN_NAME} and \
+{LABEL_COLUMN_NAME}, unique non-empty {ID_COLUMN_NAME}s, and non-empty labels: if the spec lists classes, every label \
+must be one of those classes written exactly as in the spec; otherwise every label must be a finite number.
+- {DataModuleConfig.SAMPLE_METADATA_FILENAME} is a CSV with a column {ID_COLUMN_NAME} holding the exact same \
+{ID_COLUMN_NAME}s as {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME}, each once.
+- No symlinks anywhere in the work folder."""
+
+REVIEWER_CHECKS = f"""- Use only files from the collected data folder, and search the web only for how to read them. Do not download extra \
+data or synthesize samples that are not in the collected data folder (including samples for a class that has no data): \
+report what is missing in summary.
+- {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/ holds no labels and nothing derived from the labels.
+- {DataModuleConfig.SAMPLE_METADATA_FILENAME} holds one column for each grouping or provenance attribute that a later \
+split into training and test sets may need (such as patient, protein, or experiment type), and holds no inputs and \
+nothing derived from the labels.
+- Do not split the samples into training and test sets."""
+
+
+class DataProcessingOutput(AgenticStepOutput):
+    sample_definition: str = Field(
+        description=(
+            f"What one sample is, and how an {ID_COLUMN_NAME} in "
+            f"{DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME} maps to its input data in "
+            f"{DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/"
+        )
+    )
+    label_definition: str = Field(description=(
+        "How the label of a sample was taken or assigned from the collected data folder: the file and column or "
+        "measurement (or why the label was assigned from the spec), the units, any conversion, and the conditions of "
+        "measurement where they differ between samples"
+    ))
+    metadata_columns: str = Field(description=f"What each column of {DataModuleConfig.SAMPLE_METADATA_FILENAME} other than {ID_COLUMN_NAME} holds")
+    summary: str = Field(description=(
+        "Which sources the samples come from, each excluded group with its count and "
+        "reason, and what the spec asks for that the collected data folder does not provide"
+    ))
