@@ -79,14 +79,33 @@ class ClassificationTask(MLTask):
 
     def score(self, labels: pd.DataFrame, predictions: pd.DataFrame) -> dict[str, float]:
         y_true = labels[NUMERIC_LABEL_COLUMN_NAME].astype(int)
-        y_pred = predictions[PREDICTION_COLUMN_NAME].astype(int)
+        raw_pred = pd.to_numeric(predictions[PREDICTION_COLUMN_NAME].astype(str), errors="coerce")
+        if raw_pred.isna().any() or not np.isfinite(raw_pred).all() or (raw_pred != np.floor(raw_pred)).any():
+            raise ValueError(f"Column '{PREDICTION_COLUMN_NAME}' must contain finite integer class IDs.")
+        y_pred = raw_pred.astype(int)
 
         prefix = self.PROBABILITY_COLUMN_PREFIX
         prob_cols = [col for col in predictions.columns if col.startswith(prefix)]
         if not prob_cols:
             raise ValueError(f"No probability columns found with prefix '{prefix}'.")
-        prob_cols.sort(key=lambda col: int(col.removeprefix(prefix)))
-        y_prob = predictions[prob_cols].to_numpy(dtype=float)
+        try:
+            prob_col_ids = [(int(col.removeprefix(prefix)), col) for col in prob_cols]
+        except ValueError as error:
+            raise ValueError(f"Probability columns must end with integer class IDs: {prob_cols}") from error
+        prob_col_ids.sort(key=lambda item: item[0])
+        if len(prob_col_ids) < 2 or [class_id for class_id, _ in prob_col_ids] != list(range(len(prob_col_ids))):
+            raise ValueError(
+                f"Probability columns must cover contiguous class IDs 0..{max(1, len(prob_col_ids) - 1)}, "
+                f"got {[col for _, col in prob_col_ids]}."
+            )
+        prob_cols = [col for _, col in prob_col_ids]
+        y_prob = predictions[prob_cols].astype(str).apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+        if not np.isfinite(y_prob).all():
+            raise ValueError("Probability columns must contain only finite numeric values.")
+        if (y_prob < 0.0).any() or (y_prob > 1.0).any():
+            raise ValueError("Probability values must lie within [0, 1].")
+        if ((y_pred < 0) | (y_pred >= len(prob_cols))).any():
+            raise ValueError(f"Predicted class IDs must lie in 0..{len(prob_cols) - 1}.")
         return {
             name: metric(y_true, y_prob if metric.needs_probabilities else y_pred)
             for name, metric in self.metrics().items()

@@ -72,7 +72,9 @@ class RegressionTask(MLTask):
 
     def score(self, labels: pd.DataFrame, predictions: pd.DataFrame) -> dict[str, float]:
         y_true = labels[NUMERIC_LABEL_COLUMN_NAME].astype(float)
-        y_pred = predictions[PREDICTION_COLUMN_NAME].astype(float)
+        y_pred = pd.to_numeric(predictions[PREDICTION_COLUMN_NAME].astype(str), errors="coerce")
+        if y_pred.isna().any() or not np.isfinite(y_pred).all():
+            raise ValueError(f"Column '{PREDICTION_COLUMN_NAME}' must contain only finite numeric values.")
         return {name: metric(y_true, y_pred) for name, metric in self.metrics().items()}
 
     def validate_and_numericalize_labels(
