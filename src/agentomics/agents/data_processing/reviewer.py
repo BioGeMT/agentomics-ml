@@ -27,12 +27,13 @@ machine-learning task in the user prompt's spec. You also receive the agent's ou
 {DataModuleConfig.COLLECTED_DATA_DIRNAME}/ is the collected data folder (holding {DataModuleConfig.FILES_DIRNAME}/ and \
 {DataModuleConfig.MANIFEST_FILENAME}). {DataModuleConfig.PROCESSED_DATA_DIRNAME}/{DataModuleConfig.PROCESSING_WORK_DIRNAME}/ \
 is the work folder (holding the samples and the agent's code).
-Read the agent's code and inspect a sample of {ID_COLUMN_NAME}s across \
+Read the agent's code. Inspect a representative subset of {ID_COLUMN_NAME}s, covering different sources, input \
+formats and labels where applicable. For each selected {ID_COLUMN_NAME}, inspect the corresponding entries in \
 {DataModuleConfig.SAMPLES_DIRNAME}/{LABELS_FILE_NAME}, {DataModuleConfig.SAMPLES_DIRNAME}/{INPUT_DIR_NAME}/, \
 {DataModuleConfig.SAMPLE_METADATA_FILENAME}, and the collected data folder. Check whether the agent followed the \
-steps and rules below, whether the mapping from {ID_COLUMN_NAME} to input data is clear and accurate, and whether \
-each sample's inputs and label match the collected data folder or follow from the spec and the documented meaning of \
-the data. Do not re-check what code already validates.
+steps and rules below and whether the mapping from {ID_COLUMN_NAME} to input data is clear and accurate. For each \
+inspected {ID_COLUMN_NAME}, verify that its inputs and label match the collected data or follow from the spec and \
+the documented meaning of the data. Do not re-check what code already validates.
 
 {SAMPLE_BUILDING_RULES}
 
