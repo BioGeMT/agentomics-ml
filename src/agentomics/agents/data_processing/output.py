@@ -30,14 +30,8 @@ complementary information about the same samples using their identifiers.
 4. If sources measure the label on different scales or definitions:
    - a documented conversion aligns scale and meaning -> harmonize them
    - otherwise -> keep the source that gives the better dataset for the spec and exclude the others
-5. Leave no two samples with identical input data (ignoring {ID_COLUMN_NAME}s and metadata; use hashing or sorting, \
-not pairwise comparison). For each group of samples with identical input data:
-   - identical labels -> keep one
-   - different labels, classification -> exclude the whole group
-   - different labels, regression -> if the values are consistent replicates, keep one with their median; if they \
-disagree strongly for the label's scale, exclude the whole group
-   Skip this step when the samples are distinct subjects described by measurements (such as patients in a clinical \
-table): identical input data there is not a repeated sample.
+5. Keep each remaining observation as a separate sample, even when inputs are identical, regardless of \
+whether labels agree.
 6. Assign each remaining sample a unique {ID_COLUMN_NAME} and write {DataModuleConfig.SAMPLES_DIRNAME}/ and \
 {DataModuleConfig.SAMPLE_METADATA_FILENAME} in the work folder. Avoid creating one folder per sample when there are \
 many samples.
@@ -80,6 +74,5 @@ class DataProcessingOutput(AgenticStepOutput):
     metadata_columns: str = Field(description=f"What each column of {DataModuleConfig.SAMPLE_METADATA_FILENAME} other than {ID_COLUMN_NAME} holds")
     summary: str = Field(description=(
         "Which files in the collected data folder the samples come from, each excluded group with its count and "
-        "reason, the count of samples whose label is a median of replicates, and what the spec asks for that the "
-        "collected data folder does not provide"
+        "reason, and what the spec asks for that the collected data folder does not provide"
     ))
