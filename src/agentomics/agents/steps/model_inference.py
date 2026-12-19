@@ -12,7 +12,6 @@ from agentomics.datasets.data_contract import (
     ID_COLUMN_NAME,
     LABELS_FILE_NAME,
     MINI_TRAIN_SPLIT,
-    PREDICTION_COLUMN_NAME,
     SUPPLEMENTARY_DIR_NAME,
     TRAIN_SPLIT,
     VALIDATION_SPLIT,
@@ -21,6 +20,7 @@ from agentomics.datasets.data_contract import (
 from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutput
 from agentomics.agents.steps.data_split import DataSplitStep
 from agentomics.agents.steps.model_training import ModelTrainingStep
+from agentomics.runtime.evaluate_result import validate_predictions
 from agentomics.runtime.filesystem import remove_path
 from agentomics.runtime.inference_runner import compute_metrics, run_inference_on_split
 from agentomics.runtime.read_write_utils import (
@@ -162,37 +162,16 @@ class ModelInferenceStep(AgentomicsAgenticStep):
             raise ModelRetry(f"Inference doesn't produce predictions. Stderr/stdout: {inference_summary}")
 
         try:
-            predictions_df = pd.read_csv(predictions_path, dtype=str, keep_default_na=False) #TODO better naming
+            predictions_df = pd.read_csv(predictions_path, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
         except Exception as error:
             traceback_summary = concise_output(collapse_repeated_lines(traceback.format_exc()))
             raise ModelRetry(f"Inference produced faulty predictions csv file. {error}\n{traceback_summary}") from error
 
-        required_columns = {ID_COLUMN_NAME, PREDICTION_COLUMN_NAME}
-        missing_columns = required_columns - set(predictions_df.columns)
-        if missing_columns:
-            raise ModelRetry(f"{predictions_path} is missing required columns: {sorted(missing_columns)}")
-
-        ids = predictions_df[ID_COLUMN_NAME].str.strip()
-        if (ids == "").any():
-            raise ModelRetry(f"{predictions_path} has an empty id")
-
-        duplicates = ids[ids.duplicated()].drop_duplicates().head(20).tolist()
-        if duplicates:
-            raise ModelRetry(
-                f"{predictions_path} contains duplicate ids. "
-                f"First (up to 20) duplicates: {duplicates}"
-            )
-
-        expected_ids = pd.read_csv(labels_path, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)[ID_COLUMN_NAME].tolist()
-        prediction_ids = set(ids.tolist())
-        expected_id_set = set(expected_ids)
-        
-        missing = sorted(expected_id_set - prediction_ids)[:20]
-        if missing:
-            raise ModelRetry(
-                "Inference script must produce a prediction for every labeled sample. "
-                f"First (up to 20) label ids missing from predictions: {missing}"
-            )
+        labels_df = pd.read_csv(labels_path, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
+        try:
+            validate_predictions(predictions_df, labels_df)
+        except ValueError as error:
+            raise ModelRetry(f"{predictions_path}: {error}") from error
 
     def _compute_dry_run_metrics(
         self,
