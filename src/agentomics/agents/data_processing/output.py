@@ -21,8 +21,8 @@ SAMPLE_BUILDING_RULES = f"""Steps, in order (logic to follow, not literal code):
 1. Consult {DataModuleConfig.MANIFEST_FILENAME} and the documentation in {DataModuleConfig.FILES_DIRNAME}/ as needed. \
 Sources may need different processing.
 2. Resolve documented redundancy across files and sources: if two files hold the same data (one republishes the other \
-or both come from the same original data), build samples from one and exclude the other. Join files that hold \
-complementary information about the same samples using their identifiers.
+or both come from the same original data), build samples from one and exclude the other. Join complementary \
+information about the same observations when they can be reliably matched.
 3. Build the samples described in the spec:
    - missing all inputs, or no label can be determined -> exclude
    - missing only some input values -> keep, leaving those values empty
