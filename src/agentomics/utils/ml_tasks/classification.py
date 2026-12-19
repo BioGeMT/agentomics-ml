@@ -43,7 +43,7 @@ class ClassificationTask(MLTask):
                 higher_is_better=True
             ),
             "LOG_LOSS": Metric(
-                function=lambda y_true, y_prob: log_loss(y_true, np.clip(y_prob, 1e-15, 1-1e-15)),
+                function=self._log_loss_metric,
                 needs_probabilities=True,
                 higher_is_better=False
             ),
@@ -55,8 +55,18 @@ class ClassificationTask(MLTask):
         }
 
     @staticmethod
+    def _log_loss_metric(y_true, y_prob):
+        return log_loss(
+            y_true,
+            np.clip(y_prob, 1e-15, 1 - 1e-15),
+            labels=list(range(y_prob.shape[1])),
+        )
+
+    @staticmethod
     def _auroc_metric(y_true, y_prob):
         """Handle AUROC for both binary and multiclass cases."""
+        if len(np.unique(y_true)) < y_prob.shape[1]:
+            return float("nan")
         if y_prob.shape[1] == 2:
             # Binary classification
             return roc_auc_score(y_true, y_prob[:, 1])
@@ -67,6 +77,8 @@ class ClassificationTask(MLTask):
     @staticmethod
     def _auprc_metric(y_true, y_prob):
         """Handle AUPRC for both binary and multiclass cases."""
+        if len(np.unique(y_true)) < y_prob.shape[1]:
+            return float("nan")
         if y_prob.shape[1] == 2:
             # Binary classification
             return average_precision_score(y_true, y_prob[:, 1])
