@@ -79,8 +79,14 @@ class ClassificationTask(MLTask):
 
     def score(self, labels: pd.DataFrame, predictions: pd.DataFrame) -> dict[str, float]:
         y_true = labels[NUMERIC_LABEL_COLUMN_NAME].astype(int)
-        raw_pred = pd.to_numeric(predictions[PREDICTION_COLUMN_NAME].astype(str), errors="coerce")
-        if raw_pred.isna().any() or not np.isfinite(raw_pred).all() or (raw_pred != np.floor(raw_pred)).any():
+        pred_series = predictions[PREDICTION_COLUMN_NAME]
+        raw_pred = pd.to_numeric(pred_series, errors="coerce")
+        if (
+            pd.api.types.is_bool_dtype(pred_series)
+            or raw_pred.isna().any()
+            or not np.isfinite(raw_pred).all()
+            or (raw_pred != np.floor(raw_pred)).any()
+        ):
             raise ValueError(f"Column '{PREDICTION_COLUMN_NAME}' must contain finite integer class IDs.")
         y_pred = raw_pred.astype(int)
 
@@ -99,7 +105,9 @@ class ClassificationTask(MLTask):
                 f"got {[col for _, col in prob_col_ids]}."
             )
         prob_cols = [col for _, col in prob_col_ids]
-        y_prob = predictions[prob_cols].astype(str).apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+        if any(pd.api.types.is_bool_dtype(predictions[col]) for col in prob_cols):
+            raise ValueError("Probability columns must contain only finite numeric values.")
+        y_prob = predictions[prob_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
         if not np.isfinite(y_prob).all():
             raise ValueError("Probability columns must contain only finite numeric values.")
         if (y_prob < 0.0).any() or (y_prob > 1.0).any():

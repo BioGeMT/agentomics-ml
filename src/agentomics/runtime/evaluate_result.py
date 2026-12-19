@@ -52,11 +52,11 @@ def get_metrics(
 ):
     predictions = pd.read_csv(results_file, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
     labels = pd.read_csv(test_file, dtype={ID_COLUMN_NAME: str}, keep_default_na=False)
-    if pred_col not in predictions.columns:
-        raise ValueError(f"Predictions file is missing required column: '{pred_col}'")
     if numeric_label_col not in labels.columns:
         raise ValueError(f"Labels file is missing required column: '{numeric_label_col}'")
     if pred_col != PREDICTION_COLUMN_NAME:
+        if pred_col not in predictions.columns:
+            raise ValueError(f"Predictions file is missing required column: '{pred_col}'")
         predictions[PREDICTION_COLUMN_NAME] = predictions[pred_col]
     if numeric_label_col != NUMERIC_LABEL_COLUMN_NAME:
         labels[NUMERIC_LABEL_COLUMN_NAME] = labels[numeric_label_col]
