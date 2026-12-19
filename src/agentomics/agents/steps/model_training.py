@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 import os
 import shutil
-import subprocess
 import traceback
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from agentomics.agents.steps.base import AgentomicsAgenticStep, AgenticStepOutpu
 from agentomics.agents.steps.data_split import DataSplitStep
 from agentomics.agents.steps.model_architecture import ARCHITECTURE_NOTATION, Architecture
 from agentomics.datasets.data_contract import SUPPLEMENTARY_DIR_NAME
+from agentomics.runtime.conda_utils import run_python_in_environment
 from agentomics.runtime.read_write_utils import does_file_contain_iteration_pattern, does_file_contain_string
 from agentomics.runtime.step_outputs import require_step_output
 from agentomics.runtime.system_resources import check_gpu_availability
@@ -96,11 +96,14 @@ class ModelTrainingStep(AgentomicsAgenticStep):
                     "If you need those files, copy them into your current working directory."
                 )
             mini_train_path = ctx.deps["mini_train_path"]
+            model_relative_path = Path(result.path_to_model_file).resolve().relative_to(
+                Path(result.path_to_artifacts_dir).resolve()
+            )
             created_files_names = self._validate_training_run(
                 train_data_path=mini_train_path, # Using mini train for both for quick validation
                 valid_data_path=mini_train_path,
                 train_script_path=result.path_to_train_file,
-                model_file_name=Path(result.path_to_model_file).name,
+                model_relative_path=model_relative_path,
             )
             existing_files_names = [path.name for path in Path(result.path_to_artifacts_dir).iterdir()]
 
@@ -164,22 +167,30 @@ class ModelTrainingStep(AgentomicsAgenticStep):
         data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
         return {**super().build_deps(), "mini_train_path": data_split.mini_train_path}
 
-    def _validate_training_run(self, train_data_path: str, valid_data_path: str, train_script_path: str, model_file_name: str) -> list[str]:
+    def _validate_training_run(
+        self,
+        train_data_path: str,
+        valid_data_path: str,
+        train_script_path: str,
+        model_relative_path: Path,
+    ) -> list[str]:
         run_dir = self.config.current_iteration_dir
         conda_path = self.config.shared_environment_path
-        command_prefix = f"cd {run_dir} && conda run -p {conda_path}"
-
         temp_artifacts_dir = run_dir / "temp_retrain_artifacts"
 
         try:
             temp_artifacts_dir.mkdir(parents=True, exist_ok=True)
-            command = (
-                f"{command_prefix} python \"{train_script_path}\" "
-                f"--train-data \"{train_data_path}\" "
-                f"--validation-data \"{valid_data_path}\" "
-                f"--artifacts-dir \"{temp_artifacts_dir}\""
+            training_out = run_python_in_environment(
+                conda_path,
+                Path(train_script_path),
+                [
+                    "--train-data", str(train_data_path),
+                    "--validation-data", str(valid_data_path),
+                    "--artifacts-dir", str(temp_artifacts_dir),
+                ],
+                capture_output=True,
+                check=False,
             )
-            training_out = subprocess.run(command, shell=True, executable="/bin/bash", capture_output=True)
             if training_out.returncode != 0:
                 raise ModelRetry(
                     self._build_training_retry_message(
@@ -190,11 +201,11 @@ class ModelTrainingStep(AgentomicsAgenticStep):
                     )
                 )
 
-            expected_model_path = temp_artifacts_dir / model_file_name
+            expected_model_path = temp_artifacts_dir / model_relative_path
             if not expected_model_path.exists():
                 raise ModelRetry(
                     self._build_training_retry_message(
-                        f"Training script validation failed: model file '{model_file_name}' was not created in the specified artifacts folder.",
+                        f"Training script validation failed: model file '{model_relative_path}' was not created in the specified artifacts folder.",
                         returncode=training_out.returncode,
                         stdout=training_out.stdout,
                         stderr=training_out.stderr,
