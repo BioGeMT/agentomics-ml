@@ -33,8 +33,8 @@ prefer the source with more usable samples.
 5. Keep each remaining observation as a separate sample, even when inputs are identical, regardless of \
 whether labels agree.
 6. Assign each remaining sample a unique {ID_COLUMN_NAME} and write {DataModuleConfig.SAMPLES_DIRNAME}/ and \
-{DataModuleConfig.SAMPLE_METADATA_FILENAME} in the work folder. Avoid creating one folder per sample when there are \
-many samples.
+{DataModuleConfig.SAMPLE_METADATA_FILENAME} in the work folder. Choose a layout that makes it easy to load individual \
+samples and efficient to process the entire dataset.
 7. In summary, report every excluded group with its count and reason.
 
 Checked automatically by code before review:
