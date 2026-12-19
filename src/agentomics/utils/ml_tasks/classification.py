@@ -122,6 +122,10 @@ class ClassificationTask(MLTask):
                     mapping = {label: index for index, label in enumerate(_sort_class_labels(unique_labels))}
                 Console().print(f"INFO: Label to number mapping: {mapping}. If this is wrong, please provide --positive-class and --negative-class parameters to the script.")
         mapping = {str(key): int(value) for key, value in mapping.items()}
+        if fit and len(mapping) < 2:
+            raise ValueError(
+                f"Classification requires at least 2 distinct classes, found {len(mapping)}: {sorted(mapping)}"
+            )
         if not fit and TEST_SPLIT_PREFIX in split_labels:
             actual = set(split_labels[TEST_SPLIT_PREFIX][LABEL_COLUMN_NAME].astype(str).unique())
             unknown = sorted(actual - set(mapping))

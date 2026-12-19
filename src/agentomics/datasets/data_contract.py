@@ -39,9 +39,12 @@ def record_input_dir_structure(input_dir: Path) -> list[str]:
     must be present in every split, while sample files inside matching top-level
     directories may differ between train/validation/test.
     """
-    return sorted(
+    entries = sorted(
         f"{item.name}/" if item.is_dir() else item.name for item in Path(input_dir).iterdir()
     )
+    if not entries:
+        raise ValueError(f"Input directory is empty: {input_dir}")
+    return entries
 
 def validate_split_entries(split_path: Path, split_name: str) -> None:
     unsupported_entries = sorted(
@@ -156,11 +159,20 @@ def validate_and_read_labels(
     if df.empty:
         raise ValueError(f"{labels_path} contains no label rows")
 
-    # all ids must be non-empty
-    ids = df[ID_COLUMN_NAME].str.strip()
+    # all ids must be non-empty and unpadded
+    raw_ids = df[ID_COLUMN_NAME]
+    ids = raw_ids.str.strip()
     empty_id_mask = ids == ""
     if empty_id_mask.any():
         raise ValueError(f"{labels_path} has {empty_id_mask.sum()} empty id(s)")
+
+    padded_id_mask = raw_ids != ids
+    if padded_id_mask.any():
+        padded_ids = raw_ids[padded_id_mask].drop_duplicates().head(10).tolist()
+        raise ValueError(
+            f"{labels_path} contains ids with leading or trailing whitespace: {padded_ids} "
+            "(showing up to 10)"
+        )
 
     # ids must be unique
     dup_id_mask = ids.duplicated()

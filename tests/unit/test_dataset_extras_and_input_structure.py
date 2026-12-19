@@ -22,6 +22,14 @@ def test_input_structure_records_only_top_level_files_and_directories(tmp_path: 
     assert structure == ["data.csv", "images/"]
 
 
+def test_input_structure_rejects_empty_input_directory(tmp_path: Path):
+    empty_input_dir = tmp_path / "input"
+    empty_input_dir.mkdir()
+
+    with pytest.raises(ValueError, match="Input directory is empty"):
+        record_input_dir_structure(empty_input_dir)
+
+
 def test_split_contract_accepts_symlinked_samples_in_matching_directory(
     tmp_path: Path,
 ):
