@@ -28,7 +28,8 @@ input values missing or whose label cannot be determined. Retain observations wi
 imputing missing values. Convert labels only using documented mappings or unit conversions.
 4. If sources measure the label on different scales or definitions:
    - a documented conversion aligns scale and meaning -> harmonize them
-   - otherwise -> keep the source that gives the better dataset for the spec and exclude the others
+   - otherwise -> keep the source whose label definition most closely matches the spec. If equally suitable, \
+prefer the source with more usable samples.
 5. Keep each remaining observation as a separate sample, even when inputs are identical, regardless of \
 whether labels agree.
 6. Assign each remaining sample a unique {ID_COLUMN_NAME} and write {DataModuleConfig.SAMPLES_DIRNAME}/ and \
