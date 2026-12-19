@@ -23,10 +23,9 @@ Sources may need different processing.
 2. Resolve documented redundancy across files and sources: if two files hold the same data (one republishes the other \
 or both come from the same original data), build samples from one and exclude the other. Join complementary \
 information about the same observations when they can be reliably matched.
-3. Build the samples described in the spec:
-   - missing all inputs, or no label can be determined -> exclude
-   - missing only some input values -> keep, leaving those values empty
-   - label -> take or assign as defined above; convert labels only via documented mappings or units
+3. Construct samples according to the task, inputs and label defined in the spec. Exclude observations with all \
+input values missing or whose label cannot be determined. Retain observations with partially missing inputs without \
+imputing missing values. Convert labels only using documented mappings or unit conversions.
 4. If sources measure the label on different scales or definitions:
    - a documented conversion aligns scale and meaning -> harmonize them
    - otherwise -> keep the source that gives the better dataset for the spec and exclude the others
