@@ -3,11 +3,12 @@ from pathlib import Path
 import subprocess
 import sys
 import textwrap
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from pydantic_ai import ModelRetry
+from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
 
 import agentomics.agents.steps.model_training as model_training_module
 from agentomics.agents.steps.model_training import ModelTrainingOutput, ModelTrainingStep
@@ -99,7 +100,7 @@ def test_training_validator_accepts_nested_model_and_uses_script_directory_as_cw
         model_relative_path=Path("checkpoints/best.pt"),
     )
     [validator] = step.step_validators()
-    ctx = SimpleNamespace(deps={"mini_train_path": str(mini_train_dir)})
+    ctx = RunContext(deps={"mini_train_path": str(mini_train_dir)}, model=TestModel(), usage=RunUsage())
 
     validated = asyncio.run(validator(ctx, output))
 
@@ -134,7 +135,7 @@ def test_training_validator_rejects_when_nested_model_is_not_recreated(
         model_relative_path=Path("checkpoints/best.pt"),
     )
     [validator] = step.step_validators()
-    ctx = SimpleNamespace(deps={"mini_train_path": str(mini_train_dir)})
+    ctx = RunContext(deps={"mini_train_path": str(mini_train_dir)}, model=TestModel(), usage=RunUsage())
 
     with pytest.raises(ModelRetry, match="checkpoints/best.pt"):
         asyncio.run(validator(ctx, output))
