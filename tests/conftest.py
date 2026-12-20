@@ -12,6 +12,7 @@ import pytest
 from agentomics.datasets.dataset_preparation import prepare_dataset
 from agentomics.run_agent import initialize_run
 from agentomics.runtime.collected_data_directory import initialize_collected_data_directory
+from agentomics.runtime.filesystem import chown_tree_to_root
 from agentomics.runtime.conda_utils import (
     create_environment_from_descriptor,
     initialize_shared_environment,
@@ -171,15 +172,19 @@ def replace_tool(default_agent_config: Config):
 
 
 @pytest.fixture
-def initialized_data_module_config(tmp_path: Path) -> DataModuleConfig:
-    """Create the config of a data collection with an initialized collected data folder."""
-    config = DataModuleConfig(
-        collected_data_dir=tmp_path / "collected_data",
-        collector_model_name="test-model",
-        reviewer_model_name="test-model",
-    )
-    initialize_collected_data_directory(config)
-    return config
+def initialized_data_module_config() -> Iterator[DataModuleConfig]:
+    """Create the config of a data module workspace with an initialized collected data folder."""
+    # In a temporary folder of its own, because the restricted agent cannot enter the folders above pytest's tmp_path.
+    with tempfile.TemporaryDirectory(prefix="agentomics-test-") as directory:
+        config = DataModuleConfig(
+            workspace_dir=Path(directory),
+            collector_model_name="test-model",
+            processor_model_name="test-model",
+            reviewer_model_name="test-model",
+        )
+        initialize_collected_data_directory(config)
+        chown_tree_to_root(config.workspace_dir)
+        yield config
 
 
 @pytest.fixture
@@ -199,7 +204,7 @@ def default_agent_environment(initialized_run_config: Config) -> Iterator[Path]:
     """Initialize and clean up an isolated agent Conda environment."""
     environment_path = initialized_run_config.shared_environment_path
     try:
-        initialize_shared_environment(initialized_run_config)
+        initialize_shared_environment(environment_path, Config.AGENT_USER)
         yield environment_path
     finally:
         if environment_path.exists():

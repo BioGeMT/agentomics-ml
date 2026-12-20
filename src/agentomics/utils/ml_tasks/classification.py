@@ -114,10 +114,13 @@ class ClassificationTask(MLTask):
             raise ValueError("Probability values must lie within [0, 1].")
         if ((y_pred < 0) | (y_pred >= len(prob_cols))).any():
             raise ValueError(f"Predicted class IDs must lie in 0..{len(prob_cols) - 1}.")
-        return {
-            name: metric(y_true, y_prob if metric.needs_probabilities else y_pred)
-            for name, metric in self.metrics().items()
-        }
+        results: dict[str, float] = {}
+        for name, metric in self.metrics().items():
+            try:
+                results[name] = metric(y_true, y_prob if metric.needs_probabilities else y_pred)
+            except ValueError:
+                results[name] = float("nan")
+        return results
 
     def validate_and_numericalize_labels(
         self, split_labels: dict[str, pd.DataFrame], metadata: dict,

@@ -6,7 +6,7 @@ from agentomics.utils.data_module_config import DataModuleConfig
 from agentomics.utils.ml_tasks import get_task
 
 
-class DataCollectionSpec(BaseModel, extra="forbid"):
+class DataModuleSpec(BaseModel, extra="forbid"):
     task_type: str
     description: str = Field(min_length=1)
     inputs: list[str] = Field(min_length=1)
@@ -17,6 +17,6 @@ class DataCollectionSpec(BaseModel, extra="forbid"):
     strategy: str = Field(default=DataModuleConfig.DEFAULT_STRATEGY, min_length=1)
 
     @model_validator(mode="after")
-    def _check_classes(self) -> DataCollectionSpec:
+    def _check_classes(self) -> DataModuleSpec:
         get_task(self.task_type).validate_collection_classes(self.classes)
         return self
