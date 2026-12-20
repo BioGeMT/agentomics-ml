@@ -43,7 +43,11 @@ class ClassificationTask(MLTask):
                 higher_is_better=True
             ),
             "LOG_LOSS": Metric(
-                function=self._log_loss_metric,
+                function=lambda y_true, y_prob: log_loss(
+                    y_true,
+                    np.clip(y_prob, 1e-15, 1 - 1e-15),
+                    labels=list(range(y_prob.shape[1])),
+                ),
                 needs_probabilities=True,
                 higher_is_better=False
             ),
@@ -55,18 +59,8 @@ class ClassificationTask(MLTask):
         }
 
     @staticmethod
-    def _log_loss_metric(y_true, y_prob):
-        return log_loss(
-            y_true,
-            np.clip(y_prob, 1e-15, 1 - 1e-15),
-            labels=list(range(y_prob.shape[1])),
-        )
-
-    @staticmethod
     def _auroc_metric(y_true, y_prob):
         """Handle AUROC for both binary and multiclass cases."""
-        if len(np.unique(y_true)) < y_prob.shape[1]:
-            return float("nan")
         if y_prob.shape[1] == 2:
             # Binary classification
             return roc_auc_score(y_true, y_prob[:, 1])
@@ -77,8 +71,6 @@ class ClassificationTask(MLTask):
     @staticmethod
     def _auprc_metric(y_true, y_prob):
         """Handle AUPRC for both binary and multiclass cases."""
-        if len(np.unique(y_true)) < y_prob.shape[1]:
-            return float("nan")
         if y_prob.shape[1] == 2:
             # Binary classification
             return average_precision_score(y_true, y_prob[:, 1])
@@ -99,10 +91,13 @@ class ClassificationTask(MLTask):
             raise ValueError(f"No probability columns found with prefix '{prefix}'.")
         prob_cols.sort(key=lambda col: int(col.removeprefix(prefix)))
         y_prob = predictions[prob_cols].to_numpy(dtype=float)
-        return {
-            name: metric(y_true, y_prob if metric.needs_probabilities else y_pred)
-            for name, metric in self.metrics().items()
-        }
+        results: dict[str, float] = {}
+        for name, metric in self.metrics().items():
+            try:
+                results[name] = metric(y_true, y_prob if metric.needs_probabilities else y_pred)
+            except ValueError:
+                results[name] = float("nan")
+        return results
 
     def validate_and_numericalize_labels(
         self, split_labels: dict[str, pd.DataFrame], metadata: dict,
