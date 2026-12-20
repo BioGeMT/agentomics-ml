@@ -148,6 +148,42 @@ def test_train_score_without_validation_score_is_not_new_best(config_factory):
     assert not is_new_best
 
 
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        pytest.param(float("nan"), id="nan"),
+        pytest.param(float("inf"), id="pos-inf"),
+        pytest.param(float("-inf"), id="neg-inf"),
+    ],
+)
+def test_non_finite_validation_score_is_never_new_best(
+    initialized_run_with_lightweight_environment: Config,
+    bad_value: float,
+):
+    config = initialized_run_with_lightweight_environment
+    config.val_metric = "AUROC"
+
+    assert not ValidationEvaluationStep.is_new_best_iteration(
+        config,
+        {"validation/AUROC": bad_value},
+    )
+
+    # A subsequent finite score is still accepted (no lockout).
+    assert ValidationEvaluationStep.is_new_best_iteration(
+        config,
+        {"validation/AUROC": 0.75},
+    )
+
+    _write_existing_best(config, {"validation/AUROC": 0.75}, split_version=0)
+    prepare_iteration_workspace(config, iteration=1)
+    _write_split_version(config, split_version=1)
+
+    assert not ValidationEvaluationStep.is_new_best_iteration(
+        config,
+        {"validation/AUROC": bad_value},
+    )
+
+
 def test_failed_prediction_exploration_keeps_the_iteration(
     initialized_run_config: Config,
 ):
