@@ -87,10 +87,13 @@ class ClassificationTask(MLTask):
             raise ValueError(f"No probability columns found with prefix '{prefix}'.")
         prob_cols.sort(key=lambda col: int(col.removeprefix(prefix)))
         y_prob = predictions[prob_cols].to_numpy(dtype=float)
-        return {
-            name: metric(y_true, y_prob if metric.needs_probabilities else y_pred)
-            for name, metric in self.metrics().items()
-        }
+        results: dict[str, float] = {}
+        for name, metric in self.metrics().items():
+            try:
+                results[name] = metric(y_true, y_prob if metric.needs_probabilities else y_pred)
+            except ValueError:
+                results[name] = float("nan")
+        return results
 
     def validate_and_numericalize_labels(
         self, split_labels: dict[str, pd.DataFrame], metadata: dict,
