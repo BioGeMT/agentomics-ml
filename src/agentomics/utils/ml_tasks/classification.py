@@ -43,11 +43,7 @@ class ClassificationTask(MLTask):
                 higher_is_better=True
             ),
             "LOG_LOSS": Metric(
-                function=lambda y_true, y_prob: log_loss(
-                    y_true,
-                    np.clip(y_prob, 1e-15, 1 - 1e-15),
-                    labels=list(range(y_prob.shape[1])),
-                ),
+                function=lambda y_true, y_prob: log_loss(y_true, np.clip(y_prob, 1e-15, 1-1e-15)),
                 needs_probabilities=True,
                 higher_is_better=False
             ),
