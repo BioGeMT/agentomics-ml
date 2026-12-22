@@ -79,21 +79,24 @@ class ModelTrainingStep(AgentomicsAgenticStep):
                 raise ModelRetry("The artifacts folder produced by training must be a sibling to train.py.")
             if Path(result.path_to_artifacts_dir).resolve() not in Path(result.path_to_model_file).resolve().parents:
                 raise ModelRetry(f"Model file ({result.path_to_model_file}) must be inside the artifacts folder ({result.path_to_artifacts_dir})")
-            if does_file_contain_iteration_pattern(result.path_to_train_file):
-                raise ModelRetry(f"Train file ({result.path_to_train_file}) contains path containing a forbidden string 'iteration_' or references an iteration folder, which will not accessible during final testing. If you want to re-use a file from a past iteration, copy it into the current working directory and use its path.")
+            try:
+                if does_file_contain_iteration_pattern(result.path_to_train_file):
+                    raise ModelRetry(f"Train file ({result.path_to_train_file}) contains path containing a forbidden string 'iteration_' or references an iteration folder, which will not accessible during final testing. If you want to re-use a file from a past iteration, copy it into the current working directory and use its path.")
+                dataset_supplementary_path = self.config.supplementary_dir
+                if dataset_supplementary_path.is_dir() and does_file_contain_string(
+                    result.path_to_train_file, SUPPLEMENTARY_DIR_NAME + "/"
+                ):
+                    raise ModelRetry(
+                        "Train file references supplementary/. "
+                        "Do not use supplementary/ directly in train.py. "
+                        "If you need those files, copy them into your current working directory."
+                    )
+            except SyntaxError as error:
+                raise ModelRetry(f"Train file ({result.path_to_train_file}) has invalid Python syntax: {error}") from error
             artifact_symlinks = [path.relative_to(result.path_to_artifacts_dir) for path in find_symlinks_in_dir(result.path_to_artifacts_dir)]
             if artifact_symlinks:
                 raise ModelRetry(
                     f"training_artifacts/ must contain training outputs, not symlinks: {artifact_symlinks[:10]}"
-                )
-            dataset_supplementary_path = self.config.supplementary_dir
-            if dataset_supplementary_path.is_dir() and does_file_contain_string(
-                result.path_to_train_file, SUPPLEMENTARY_DIR_NAME + "/"
-            ):
-                raise ModelRetry(
-                    "Train file references supplementary/. "
-                    "Do not use supplementary/ directly in train.py. "
-                    "If you need those files, copy them into your current working directory."
                 )
             mini_train_path = ctx.deps["mini_train_path"]
             model_relative_path = Path(result.path_to_model_file).resolve().relative_to(

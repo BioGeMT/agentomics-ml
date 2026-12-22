@@ -95,33 +95,36 @@ class ModelInferenceStep(AgentomicsAgenticStep):
             raise ModelRetry(f"{inference_file_path} must stay inside {workspace_dir}.")
 
     def _validate_inference_file_references(self, inference_file_path: str) -> None:
-        if does_file_contain_iteration_pattern(inference_file_path):
-            raise ModelRetry(
-                "Inference file contains path containing a forbidden string 'iteration_' or references an "
-                "iteration folder, which will not accessible during final testing. If you want to re-use "
-                "a file from a past iteration, copy it into the current working directory and use its path."
-            )
-        if does_file_contain_string(inference_file_path, "labels.csv"):
-            raise ModelRetry("Inference file contains references to labels.csv, which will not be accessible during final testing.")
-        dataset_supplementary_path = self.config.supplementary_dir
-        if dataset_supplementary_path.is_dir() and does_file_contain_string(
-            inference_file_path, SUPPLEMENTARY_DIR_NAME + "/"
-        ):
-            raise ModelRetry(
-                "Inference file references supplementary/. "
-                "The inference script receives only the input/ folder and must not depend on supplementary/."
-            )
-        data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
-        for split_name, split_path in [
-            (TRAIN_SPLIT, data_split.train_path),
-            (VALIDATION_SPLIT, data_split.val_path),
-            (MINI_TRAIN_SPLIT, data_split.mini_train_path),
-        ]:
-            if does_file_contain_string(inference_file_path, split_path):
+        try:
+            if does_file_contain_iteration_pattern(inference_file_path):
                 raise ModelRetry(
-                    f"Inference file references the {split_name} split path. "
-                    "The inference script must not depend on any split data — it receives only --input and --artifacts-dir at runtime."
+                    "Inference file contains path containing a forbidden string 'iteration_' or references an "
+                    "iteration folder, which will not accessible during final testing. If you want to re-use "
+                    "a file from a past iteration, copy it into the current working directory and use its path."
                 )
+            if does_file_contain_string(inference_file_path, LABELS_FILE_NAME):
+                raise ModelRetry("Inference file contains references to labels.csv, which will not be accessible during final testing.")
+            dataset_supplementary_path = self.config.supplementary_dir
+            if dataset_supplementary_path.is_dir() and does_file_contain_string(
+                inference_file_path, SUPPLEMENTARY_DIR_NAME + "/"
+            ):
+                raise ModelRetry(
+                    "Inference file references supplementary/. "
+                    "The inference script receives only the input/ folder and must not depend on supplementary/."
+                )
+            data_split = require_step_output(self.config, DataSplitStep.step_id, self.config.current_iteration_dir)
+            for split_name, split_path in [
+                (TRAIN_SPLIT, data_split.train_path),
+                (VALIDATION_SPLIT, data_split.val_path),
+                (MINI_TRAIN_SPLIT, data_split.mini_train_path),
+            ]:
+                if does_file_contain_string(inference_file_path, split_path):
+                    raise ModelRetry(
+                        f"Inference file references the {split_name} split path. "
+                        "The inference script must not depend on any split data — it receives only --input and --artifacts-dir at runtime."
+                    )
+        except SyntaxError as error:
+            raise ModelRetry(f"Inference file ({inference_file_path}) has invalid Python syntax: {error}") from error
 
     def _validate_dry_run(self) -> None:
         dataset_metadata = load_dataset_metadata(self.config)
