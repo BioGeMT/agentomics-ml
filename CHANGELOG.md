@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.0.0](https://github.com/BioGeMT/agentomics-ml/compare/v2.1.0...v3.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* log architectures to W&B ([#196](https://github.com/BioGeMT/agentomics-ml/issues/196))
+
+### Features
+
+* add a data processing agent that builds samples from collected files ([#200](https://github.com/BioGeMT/agentomics-ml/issues/200)) ([9c20403](https://github.com/BioGeMT/agentomics-ml/commit/9c2040350bf923a71a14404011f562f36cab8872))
+* log architectures to W&B ([#196](https://github.com/BioGeMT/agentomics-ml/issues/196)) ([753d0ce](https://github.com/BioGeMT/agentomics-ml/commit/753d0ceb7f707081c6466de2bfad471e3c71878a))
+* summarize reports across iterations ([#180](https://github.com/BioGeMT/agentomics-ml/issues/180)) ([96aa910](https://github.com/BioGeMT/agentomics-ml/commit/96aa91065169e27a293b4f51fc0ed1fc1da794bf))
+
+
+### Bug Fixes
+
+* handle missing classes in classification scoring ([#214](https://github.com/BioGeMT/agentomics-ml/issues/214)) ([2e1fdd8](https://github.com/BioGeMT/agentomics-ml/commit/2e1fdd88e5fe8970151bce0ddae785eb3ae12885))
+* reject non-finite validation scores as best iteration ([#211](https://github.com/BioGeMT/agentomics-ml/issues/211)) ([cec4e5d](https://github.com/BioGeMT/agentomics-ml/commit/cec4e5d8ee415dc59b8bde45e60ff2b0dac47511))
+* show an error when a fork has no iterations left ([#204](https://github.com/BioGeMT/agentomics-ml/issues/204)) ([04f1b3e](https://github.com/BioGeMT/agentomics-ml/commit/04f1b3e933608182330cdd485906dfc19ebf3131))
+* support nested model paths and script cwd in training check ([#213](https://github.com/BioGeMT/agentomics-ml/issues/213)) ([6ef52f7](https://github.com/BioGeMT/agentomics-ml/commit/6ef52f7958b6a442280514fb53aea326b43f1c35))
+
 ## [2.1.0](https://github.com/BioGeMT/agentomics-ml/compare/v2.0.0...v2.1.0) (2026-12-02)
 
 
