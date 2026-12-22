@@ -143,19 +143,21 @@ def test_labels_csv_rejects_whitespace_padded_ids(tmp_path: Path):
         )
 
 
-def test_preparation_rejects_single_class_classification_dataset(
-    default_dataset_dir: Path,
+@pytest.mark.parametrize("single_class_split", ["train", "validation"])
+def test_preparation_rejects_single_class_classification_split(
+    default_dataset_with_validation: Path,
     tmp_path: Path,
+    single_class_split: str,
 ):
-    (default_dataset_dir / "metadata.json").unlink()
-    (default_dataset_dir / "train" / "labels.csv").write_text(
-        "id,label\ntrain-0,positive\ntrain-1,positive\n",
+    (default_dataset_with_validation / "metadata.json").unlink()
+    (default_dataset_with_validation / single_class_split / "labels.csv").write_text(
+        f"id,label\n{single_class_split}-0,positive\n{single_class_split}-1,positive\n",
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match="at least 2 distinct classes"):
+    with pytest.raises(ValueError, match=f"{single_class_split}/labels.csv requires at least 2 distinct classes"):
         prepare_dataset(
-            source_dir=default_dataset_dir,
+            source_dir=default_dataset_with_validation,
             destination_dir=tmp_path / "prepared",
             task_type="classification",
         )
