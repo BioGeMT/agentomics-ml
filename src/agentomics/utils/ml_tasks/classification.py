@@ -125,6 +125,14 @@ class ClassificationTask(MLTask):
                     mapping = {label: index for index, label in enumerate(_sort_class_labels(unique_labels))}
                 Console().print(f"INFO: Label to number mapping: {mapping}. If this is wrong, please provide --positive-class and --negative-class parameters to the script.")
         mapping = {str(key): int(value) for key, value in mapping.items()}
+        if fit:
+            for split_name, frame in split_labels.items():
+                split_classes = sorted(frame[LABEL_COLUMN_NAME].astype(str).unique())
+                if len(split_classes) < 2:
+                    raise ValueError(
+                        f"{split_name}/labels.csv requires at least 2 distinct classes for classification, "
+                        f"found {len(split_classes)}: {split_classes}"
+                    )
         if not fit and TEST_SPLIT_PREFIX in split_labels:
             actual = set(split_labels[TEST_SPLIT_PREFIX][LABEL_COLUMN_NAME].astype(str).unique())
             unknown = sorted(actual - set(mapping))
