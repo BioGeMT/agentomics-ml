@@ -9,6 +9,7 @@ from rich.console import Console
 
 from agentomics.datasets.data_contract import (
     DATASET_DESCRIPTION_FILE_NAME,
+    ID_COLUMN_NAME,
     INPUT_DIR_NAME,
     LABELS_FILE_NAME,
     METADATA_FILE_NAME,
@@ -130,6 +131,16 @@ def prepare_dataset(
 
     input_structure = record_input_dir_structure(source_splits[TRAIN_SPLIT] / INPUT_DIR_NAME)
     split_labels = load_split_label_dfs(source_splits)
+    if VALIDATION_SPLIT in split_labels:
+        overlap = sorted(
+            set(split_labels[TRAIN_SPLIT][ID_COLUMN_NAME])
+            & set(split_labels[VALIDATION_SPLIT][ID_COLUMN_NAME])
+        )
+        if overlap:
+            raise ValueError(
+                f"{TRAIN_SPLIT} and {VALIDATION_SPLIT} splits share {len(overlap)} sample id(s): "
+                f"{overlap[:10]} (showing up to 10)"
+            )
 
     task = _resolve_task(source_metadata, task_type, split_labels[TRAIN_SPLIT], interactive)
     output_metadata = _build_output_metadata(
