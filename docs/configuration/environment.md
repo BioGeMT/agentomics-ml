@@ -30,6 +30,7 @@ At least one API key is required:
 | Variable | Provider | Get Key |
 |----------|----------|---------|
 | `OPENROUTER_API_KEY` | OpenRouter | [openrouter.ai](https://openrouter.ai/) |
+| `TRUSTEDROUTER_API_KEY` | TrustedRouter | [trustedrouter.com](https://trustedrouter.com/) |
 | `OPENAI_API_KEY` | OpenAI | [platform.openai.com](https://platform.openai.com/) |
 | `ANTHROPIC_API_KEY` | Anthropic | [console.anthropic.com](https://console.anthropic.com/) |
 
@@ -148,6 +149,7 @@ export CUDA_VISIBLE_DEVICES=0,1
 ```bash
 # LLM Provider (choose one or more)
 OPENROUTER_API_KEY=sk-or-v1-xxxxxxxxxxxx
+# TRUSTEDROUTER_API_KEY=your_trustedrouter_key
 # OPENAI_API_KEY=sk-xxxxxxxxxxxx
 # ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxx
 

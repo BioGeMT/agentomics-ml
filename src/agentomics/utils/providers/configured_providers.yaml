@@ -18,6 +18,11 @@ providers:
     base_url: "https://openrouter.ai/api/v1"
     list_models_endpoint: "https://openrouter.ai/api/v1/models"
 
+  - name: "TrustedRouter"
+    apikey: "${TRUSTEDROUTER_API_KEY}"
+    base_url: "https://api.trustedrouter.com/v1"
+    list_models_endpoint: "https://api.trustedrouter.com/v1/models"
+
   - name: "Ollama"
     apikey: ""
     base_url: "http://localhost:11434/v1"
