@@ -268,3 +268,53 @@ def test_non_best_iteration_on_same_split_preserves_previous_snapshot(
     best_iteration_snapshot.update_best_iteration_snapshot(config, iteration=1)
 
     assert previous_marker.read_text(encoding="utf-8") == "previous"
+
+
+def test_copy_failure_preserves_previous_snapshot_and_cleans_staging(
+    initialized_run_with_lightweight_environment: Config,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    config = initialized_run_with_lightweight_environment
+    config.conda_export_mode = "yaml"
+    previous_marker = _write_previous_snapshot_marker(config)
+    _create_archived_iteration(config, is_new_best=True, split_changed=False)
+
+    def fail_copytree(_src, dst, **_kwargs):
+        Path(dst).mkdir(parents=True, exist_ok=True)
+        (Path(dst) / "partial").write_text("incomplete", encoding="utf-8")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(best_iteration_snapshot.shutil, "copytree", fail_copytree)
+
+    with pytest.raises(OSError, match="disk full"):
+        best_iteration_snapshot.update_best_iteration_snapshot(config, iteration=1)
+
+    assert previous_marker.read_text(encoding="utf-8") == "previous"
+    leftovers = list(config.best_iteration_snapshot_dir.parent.glob("*.staging.*"))
+    assert leftovers == []
+
+
+def test_descriptor_export_failure_preserves_previous_snapshot_and_cleans_staging(
+    initialized_run_with_lightweight_environment: Config,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    config = initialized_run_with_lightweight_environment
+    config.conda_export_mode = "yaml"
+    previous_marker = _write_previous_snapshot_marker(config)
+    _create_archived_iteration(config, is_new_best=True, split_changed=False)
+
+    def fail_export(*_args, **_kwargs):
+        raise RuntimeError("export failed")
+
+    monkeypatch.setattr(
+        best_iteration_snapshot,
+        "export_environment_descriptor_to_path",
+        fail_export,
+    )
+
+    with pytest.raises(RuntimeError, match="export failed"):
+        best_iteration_snapshot.update_best_iteration_snapshot(config, iteration=1)
+
+    assert previous_marker.read_text(encoding="utf-8") == "previous"
+    leftovers = list(config.best_iteration_snapshot_dir.parent.glob("*.staging.*"))
+    assert leftovers == []

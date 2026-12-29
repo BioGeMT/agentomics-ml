@@ -3,6 +3,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
+from uuid import uuid4
 
 import wandb
 
@@ -58,27 +59,49 @@ def _publish_best_iteration_snapshot(config: Config, source_dir: Path) -> None:
         )
 
     junk_names = {".conda", ".cache", "__pycache__"}
-    remove_path(best_iteration_snapshot_dir)
-    shutil.copytree(
-        source_dir,
-        best_iteration_snapshot_dir,
-        symlinks=False,
-        ignore=lambda _dir, names: {n for n in names if n in junk_names},
+    token = uuid4().hex
+    staging_dir = best_iteration_snapshot_dir.with_name(
+        f".{best_iteration_snapshot_dir.name}.staging.{token}"
     )
-    remove_path(best_iteration_snapshot_dir / Config.ENVIRONMENT_DESCRIPTOR_FILENAME)
-    export_environment_descriptor_to_path(
-        env_path=conda_env,
-        descriptor_path=get_iteration_environment_descriptor_path(best_iteration_snapshot_dir),
+    backup_dir = best_iteration_snapshot_dir.with_name(
+        f".{best_iteration_snapshot_dir.name}.backup.{token}"
     )
-    if config.conda_export_mode == "full":
-        archive_path = get_iteration_environment_archive_path(
-            best_iteration_snapshot_dir
+    best_iteration_snapshot_dir.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.copytree(
+            source_dir,
+            staging_dir,
+            symlinks=False,
+            ignore=lambda _dir, names: {n for n in names if n in junk_names},
         )
-        try:
-            export_environment_archive(conda_env, archive_path)
-        except (OSError, subprocess.CalledProcessError) as error:
-            remove_path(archive_path)
-            print(
-                f"Warning: could not pack the best-iteration environment: {error}. "
-                "The environment will be rebuilt from environment.yml when needed."
-            )
+        remove_path(staging_dir / Config.ENVIRONMENT_DESCRIPTOR_FILENAME)
+        export_environment_descriptor_to_path(
+            env_path=conda_env,
+            descriptor_path=get_iteration_environment_descriptor_path(staging_dir),
+        )
+        if config.conda_export_mode == "full":
+            archive_path = get_iteration_environment_archive_path(staging_dir)
+            try:
+                export_environment_archive(conda_env, archive_path)
+            except (OSError, subprocess.CalledProcessError) as error:
+                remove_path(archive_path)
+                print(
+                    f"Warning: could not pack the best-iteration environment: {error}. "
+                    "The environment will be rebuilt from environment.yml when needed."
+                )
+    except BaseException:
+        remove_path(staging_dir)
+        raise
+
+    had_existing = best_iteration_snapshot_dir.exists()
+    if had_existing:
+        best_iteration_snapshot_dir.rename(backup_dir)
+    try:
+        staging_dir.rename(best_iteration_snapshot_dir)
+    except BaseException:
+        remove_path(staging_dir)
+        if had_existing and backup_dir.exists() and not best_iteration_snapshot_dir.exists():
+            backup_dir.rename(best_iteration_snapshot_dir)
+        raise
+    if had_existing:
+        remove_path(backup_dir)
