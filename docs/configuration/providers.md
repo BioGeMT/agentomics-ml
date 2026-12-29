@@ -7,6 +7,7 @@ Agentomics-ML supports multiple LLM providers out of the box.
 | Provider | Environment Variable | Models |
 |----------|---------------------|--------|
 | [OpenRouter](https://openrouter.ai/) | `OPENROUTER_API_KEY` | 100+ models |
+| [TrustedRouter](https://trustedrouter.com/) | `TRUSTEDROUTER_API_KEY` | Models from many providers, through an attested gateway |
 | [OpenAI](https://openai.com/) | `OPENAI_API_KEY` | Use `--list-models` to see available models |
 | [Anthropic](https://anthropic.com/) | `ANTHROPIC_API_KEY` | Claude models available to your account |
 | OpenAI Codex | `codex login` | Uses your local Codex/ChatGPT login |
@@ -41,6 +42,28 @@ agentomics-run --use-provisioning-key
 ```
 
 This requires `PROVISIONING_OPENROUTER_API_KEY` in your `.env`.
+
+---
+
+## TrustedRouter
+
+One API key for models from many providers, through an open source gateway that runs in
+attested hardware. Anyone can [check the exact build](https://trust.trustedrouter.com/)
+that handles their requests.
+
+### Setup
+
+```bash
+export TRUSTEDROUTER_API_KEY="your-key"
+agentomics-run --provider trustedrouter --list-models
+agentomics-run --provider trustedrouter --model z-ai/glm-5.3 --dataset my_data
+```
+
+### Sensitive data
+
+`--model trustedrouter/confidential` only uses routes with attested provider compute,
+provider-side encryption and zero data retention. Other models follow the data policy of the
+provider that serves them.
 
 ---
 
@@ -176,6 +199,7 @@ The interactive mode groups models by provider for easy selection.
 |----------|-------------------|
 | Default | Use `--list-models` to pick |
 | Privacy/Offline | Ollama local models |
+| Privacy with hosted models | `trustedrouter/confidential` on TrustedRouter |
 
 ---
 

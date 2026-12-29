@@ -158,6 +158,9 @@ class Provider():
         if name_lower == "openrouter":
             from .openrouter_provider import OpenRouterProvider
             return OpenRouterProvider(api_key, base_url, provider_config["list_models_endpoint"])
+        elif name_lower == "trustedrouter":
+            from .trustedrouter_provider import TrustedRouterProvider
+            return TrustedRouterProvider(api_key, base_url, provider_config["list_models_endpoint"])
         elif name_lower == "ollama":
             from .ollama_provider import OllamaProvider
             return OllamaProvider(base_url, provider_config["list_models_endpoint"])

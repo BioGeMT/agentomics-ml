@@ -13,13 +13,17 @@ from .provider import Provider
 
 
 class OpenRouterProvider(Provider):
+    NAME = "OpenRouter"
+    BROWSE_MODELS_URL = "https://openrouter.ai/models"
+    ROUTING_MODEL_PREFIX = "openrouter/"
+    EXCLUDED_VENDORS = ["nousresearch"]
     REQUIRED_MODELS = {
         "openai/gpt-5.1-codex-max",
         "openai/gpt-5.1",
         "openai/gpt-5.1-codex-mini",
     }
     def __init__(self, api_key: str, base_url: str, list_models_endpoint: str):
-        super().__init__(name="OpenRouter", api_key=api_key, base_url=base_url, list_models_endpoint=list_models_endpoint)
+        super().__init__(name=self.NAME, api_key=api_key, base_url=base_url, list_models_endpoint=list_models_endpoint)
         self.headers = {"Authorization": f"Bearer {api_key}"}
 
     def is_byok_model(self, model: Dict) -> bool:
@@ -62,7 +66,6 @@ class OpenRouterProvider(Provider):
         models = self.fetch_models()
         if not models:
             return None
-        excluded_providers = ["nousresearch"]
         excluded_models = ["deepcogito/cogito-v2-preview-deepseek-671b",
             "deepseek/deepseek-v3.2-speciale",
             "ibm-granite/granite-4.0-h-micro",
@@ -81,11 +84,11 @@ class OpenRouterProvider(Provider):
                 continue
             if model_id in excluded_models:
                 continue
-            if any(f"{provider}/" in model_id for provider in excluded_providers):
+            if any(f"{provider}/" in model_id for provider in self.EXCLUDED_VENDORS):
                 continue
             # Skip unwanted models
             if (not pricing or
-                model_id.startswith("openrouter/") or
+                model_id.startswith(self.ROUTING_MODEL_PREFIX) or
                 ":free" in model_id or
                 ":thinking" in model_id or
                 self.is_byok_model(model) or
@@ -125,7 +128,7 @@ class OpenRouterProvider(Provider):
             pricing = raw.get("pricing", {})
             if not pricing:
                 continue
-            if self.is_byok_model(raw) or (":free" in rid) or (":thinking" in rid) or rid.startswith("openrouter/"):
+            if self.is_byok_model(raw) or (":free" in rid) or (":thinking" in rid) or rid.startswith(self.ROUTING_MODEL_PREFIX):
                 continue
             if not self.is_coding_model(raw) or not self.supports_tool_use(raw):
                 continue
@@ -241,7 +244,7 @@ class OpenRouterProvider(Provider):
 
         self.console.print(Columns(col_renderables, padding=(0, 1), expand=False))
         self.console.print("\n[dim]Prices per million tokens[/dim]")
-        self.console.print("[dim]Not listed? Browse all models at https://openrouter.ai/models and use --model <id> (e.g. agentomics-run --model openai/gpt-5-codex-max)[/dim]")
+        self.console.print(f"[dim]Not listed? Browse all models at {self.BROWSE_MODELS_URL} and use --model <id> (e.g. agentomics-run --model openai/gpt-5-codex-max)[/dim]")
         return display_order_models
 
     def interactive_model_selection(self, limit: int = 20) -> Optional[str]:

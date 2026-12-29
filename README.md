@@ -55,7 +55,7 @@ agentomics-download-dataset --dataset breast_cancer
 agentomics-run --dataset breast_cancer
 ```
 
-Use `agentomics-download-dataset --list` for other example datasets, `agentomics-run --list-models` to list models, and `--cpu-only` to run without a GPU. The CLI supports local Codex sign-in (`codex login`), provider API keys (OpenRouter, OpenAI, Anthropic, and OpenAI-compatible endpoints), and local models through Ollama. See [Installation](https://biogemt.github.io/agentomics-ml/getting-started/installation/), [LLM Providers](https://biogemt.github.io/agentomics-ml/configuration/providers/), [CLI Options](https://biogemt.github.io/agentomics-ml/configuration/cli-options/), and [Running Inference](https://biogemt.github.io/agentomics-ml/user-guide/inference/).
+Use `agentomics-download-dataset --list` for other example datasets, `agentomics-run --list-models` to list models, and `--cpu-only` to run without a GPU. The CLI supports local Codex sign-in (`codex login`), provider API keys (OpenRouter, TrustedRouter, OpenAI, Anthropic, and OpenAI-compatible endpoints), and local models through Ollama. See [Installation](https://biogemt.github.io/agentomics-ml/getting-started/installation/), [LLM Providers](https://biogemt.github.io/agentomics-ml/configuration/providers/), [CLI Options](https://biogemt.github.io/agentomics-ml/configuration/cli-options/), and [Running Inference](https://biogemt.github.io/agentomics-ml/user-guide/inference/).
 
 ## Run Output Structure
 

@@ -159,6 +159,7 @@ Check that the proxy allows connections to:
 - `api.openai.com`
 - `api.anthropic.com`
 - `openrouter.ai`
+- `api.trustedrouter.com`
 
 Add to `NO_PROXY` if these should bypass the proxy.
 
