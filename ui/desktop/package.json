@@ -1,7 +1,7 @@
 {
   "name": "agentomics-desktop",
   "productName": "Agentomics",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "Start Agentomics runs on a dataset folder and follow the agent's work live.",
   "author": "BioGeMT",
   "private": true,
