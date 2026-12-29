@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -128,13 +129,18 @@ def load_current_iteration_system_prompt(config: Config) -> str:
     return system_prompt_path.read_text(encoding="utf-8")
 
 def does_file_contain_string(file_path, search_string) -> bool:
-    return _file_matches_quoted_pattern(file_path, rf"(['\"]){re.escape(search_string)}.*?\1")
+    target = str(search_string).rstrip("/")
+    if not target:
+        return False
+    if target.startswith("/"):
+        pattern = rf"{re.escape(target)}(?:$|[\\/])"
+    else:
+        pattern = rf"(?:^|[\\/]){re.escape(target)}(?:$|[\\/])"
+    return _file_matches_string_literal(file_path, pattern)
 
 def does_file_contain_iteration_pattern(file_path) -> bool:
-    return _file_matches_quoted_pattern(
-        file_path,
-        rf"(['\"]){re.escape(Config.ITERATION_DIR_PREFIX)}\d+.*?\1",
-    )
+    pattern = rf"(?:^|[\\/]){re.escape(Config.ITERATION_DIR_PREFIX)}\d+(?:$|[\\/])"
+    return _file_matches_string_literal(file_path, pattern)
 
 def load_iteration_metadata(iteration_dir: Path) -> dict[str, Any]:
     return _load_json_object(iteration_dir / Config.RUNTIME_INFO_DIRNAME / Config.ITERATION_METADATA_FILENAME)
@@ -205,9 +211,22 @@ def replace_string_in_tree_files(root_dir: Path, old: str, new: str, skip_dirs: 
         if old in content:
             file_path.write_text(content.replace(old, new), encoding="utf-8")
 
-def _file_matches_quoted_pattern(file_path, pattern: str) -> bool:
-    content = Path(file_path).read_text(encoding="utf-8")
-    return re.search(pattern, content, re.DOTALL) is not None
+def _iter_non_docstring_string_literals(file_path: Path | str):
+    source = Path(file_path).read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(file_path))
+    docstring_ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.body:
+            first_stmt = node.body[0]
+            if isinstance(first_stmt, ast.Expr) and isinstance(first_stmt.value, ast.Constant) and isinstance(first_stmt.value.value, str):
+                docstring_ids.add(id(first_stmt.value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstring_ids:
+            yield node.value
+
+def _file_matches_string_literal(file_path: Path | str, pattern: str) -> bool:
+    compiled = re.compile(pattern)
+    return any(compiled.search(value) is not None for value in _iter_non_docstring_string_literals(file_path))
 
 def _write_json(path: Path, payload: Any) -> None:
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
