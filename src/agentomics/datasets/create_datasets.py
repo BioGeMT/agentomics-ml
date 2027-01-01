@@ -22,6 +22,7 @@ from agentomics.runtime.filesystem import write_atomically
 REPO_PATH = Path.cwd()
 FREE_SPOKEN_DIGIT_DATASET_VERSION = "v1.0.10"
 MIRBENCH_ZENODO_RECORD_ID = "20540907"
+TDC_ADMET_COMMIT = "967ac3ace2d1bb99b60f0062bf75b20a8a8d5674"
 
 MIRBENCH_DATASETS = {
     "AGO2_CLASH_Hejret2023": {
@@ -291,12 +292,73 @@ def generate_spoken_digits_files(_dataset_name: str = "spoken_digits") -> None:
         "are held out for test, while indices 5 through 49 are used for training.",
     )
 
+def generate_lipophilicity_files(_dataset_name: str = "lipophilicity_astrazeneca") -> None:
+    import csv
+    import random
+
+    import pandas as pd
+
+    dataset_dir = _reset_dataset_dir(_dataset_name)
+    cache_dir = REPO_PATH / ".tdc_admet" / "lipophilicity_astrazeneca"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    base_url = (
+        "https://huggingface.co/datasets/bisectgroup/TDC_ADMET/resolve/"
+        f"{TDC_ADMET_COMMIT}/admet_group/lipophilicity_astrazeneca"
+    )
+
+    split_files = {
+        TRAIN_SPLIT: "train_val.csv",
+        TEST_SPLIT_PREFIX: "test.csv",
+    }
+    for filename in split_files.values():
+        cached = cache_dir / filename
+        if not cached.exists():
+            with write_atomically(cached) as tmp:
+                urllib.request.urlretrieve(f"{base_url}/{filename}", tmp)
+
+    for split_name, filename in split_files.items():
+        with (cache_dir / filename).open(encoding="utf-8", newline="") as f:
+            # Drop Drug_ID (ChEMBL IDs) to avoid external-ID leakage.
+            source_pairs = [(row["Drug"], row["Y"]) for row in csv.DictReader(f)]
+
+        # Assign deterministic opaque IDs from sorted SMILES (independent of row order and labels)
+        # and shuffle feature and label rows independently so row position leaks nothing.
+        id_rng = random.Random(f"lipophilicity_astrazeneca:{split_name}:id")
+        ids_by_smiles = {
+            smiles: f"m_{id_rng.getrandbits(128):032x}"
+            for smiles in sorted(smiles for smiles, _ in source_pairs)
+        }
+        feature_rows = [(ids_by_smiles[smiles], smiles) for smiles, _ in source_pairs]
+        label_rows = [(ids_by_smiles[smiles], label) for smiles, label in source_pairs]
+        random.Random(f"lipophilicity_astrazeneca:{split_name}:features").shuffle(feature_rows)
+        random.Random(f"lipophilicity_astrazeneca:{split_name}:labels").shuffle(label_rows)
+
+        input_dir = _make_split_dirs(dataset_dir, split_name)
+        pd.DataFrame(feature_rows, columns=[ID_COLUMN_NAME, "smiles"]).to_csv(
+            input_dir / "data.csv", index=False
+        )
+        pd.DataFrame(label_rows, columns=[ID_COLUMN_NAME, LABEL_COLUMN_NAME]).to_csv(
+            dataset_dir / split_name / LABELS_FILE_NAME, index=False
+        )
+
+    _write_metadata(dataset_dir, "regression")
+    _write_description(
+        dataset_dir,
+        "# Lipophilicity\n\n"
+        "Predict each molecule's experimental logD at pH 7.4 from its SMILES string. "
+        "LogD is the base-10 logarithm of the octanol/water distribution coefficient.\n\n"
+        "Use the `smiles` column in `input/data.csv` as input and the `label` column in "
+        "`labels.csv` as the target.\n",
+    )
+
+
 DATASET_GENERATORS = {
     **{dataset_name: generate_genomic_benchmarks_files for dataset_name in GENOMIC_BENCHMARKS_DATASETS},
     **{dataset_name: generate_mirbench_files for dataset_name in MIRBENCH_DATASETS},
     "breast_cancer": generate_breast_cancer_files,
     "digits_images": generate_digits_images_files,
     "spoken_digits": generate_spoken_digits_files,
+    "lipophilicity_astrazeneca": generate_lipophilicity_files,
 }
 
 def list_dataset_names() -> None:
