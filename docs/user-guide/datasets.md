@@ -278,6 +278,7 @@ Useful small examples are available for different input types:
 - `breast_cancer` - tabular CSV input generated from scikit-learn
 - `digits_images` - PNG image files generated from scikit-learn digits
 - `spoken_digits` - WAV audio files from the Free Spoken Digit Dataset
+- `lipophilicity_astrazeneca` - small-molecule lipophilicity prediction from `bisectgroup/TDC_ADMET` on Hugging Face
 
 The files inside `input/` can use different formats. Agentomics asks the agent
 to inspect `input/` and generate loading code that maps each `labels.csv` `id`

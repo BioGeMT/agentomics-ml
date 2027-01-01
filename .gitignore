@@ -201,6 +201,7 @@ CONTEXT.md
 .genomic_benchmarks
 .miRBench
 .free_spoken_digit_dataset
+.tdc_admet
 /datasets
 /test_datasets
 workspace/runs
